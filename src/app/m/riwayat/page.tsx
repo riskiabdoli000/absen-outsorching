@@ -1,0 +1,620 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  Calendar as CalendarIcon,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  MapPin,
+  X,
+} from "lucide-react";
+import {
+  calculateWorkMinutes,
+  formatDuration,
+  formatTimeWib,
+  getWibDateString,
+} from "@/lib/time";
+import { getHolidayLabel } from "@/lib/holidays";
+
+interface AttendanceRecord {
+  id: number;
+  date: string;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  checkInDistance: number | null;
+  checkOutDistance: number | null;
+  checkInPhoto: string | null;
+  checkOutPhoto: string | null;
+  status: string;
+  notes: string | null;
+  site: { name: string };
+  shift: { name: string; startTime: string; endTime: string } | null;
+}
+
+const DAY_LABELS = ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"];
+
+const MONTH_NAMES = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
+
+const STATUS_STYLE: Record<
+  string,
+  { badge: string; dot: string; label: string }
+> = {
+  HADIR: {
+    badge: "bg-emerald-100 text-emerald-800 border-emerald-200",
+    dot: "bg-emerald-500",
+    label: "Masuk (Tepat Waktu)",
+  },
+  TERLAMBAT: {
+    badge: "bg-amber-100 text-amber-800 border-amber-200",
+    dot: "bg-amber-500",
+    label: "Masuk (Terlambat)",
+  },
+  IZIN: {
+    badge: "bg-sky-100 text-sky-800 border-sky-200",
+    dot: "bg-sky-500",
+    label: "Izin",
+  },
+  SAKIT: {
+    badge: "bg-orange-100 text-orange-800 border-orange-200",
+    dot: "bg-orange-500",
+    label: "Sakit",
+  },
+  CUTI: {
+    badge: "bg-indigo-100 text-indigo-800 border-indigo-200",
+    dot: "bg-indigo-500",
+    label: "Cuti",
+  },
+  ALPHA: {
+    badge: "bg-slate-200 text-slate-700 border-slate-300",
+    dot: "bg-slate-400",
+    label: "Tanpa Keterangan",
+  },
+};
+
+function toYmd(year: number, monthIndex: number, day: number): string {
+  return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export default function MobileHistoryPage() {
+  const todayStr = useMemo(() => getWibDateString(new Date()), []);
+  const [month, setMonth] = useState(() => todayStr.slice(0, 7));
+  const [selectedDate, setSelectedDate] = useState(() => todayStr);
+  const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [shiftName, setShiftName] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [zoomPhoto, setZoomPhoto] = useState<{
+    url: string;
+    title: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setLoading(true);
+    fetch(`/api/employee/history?month=${month}`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.records) setRecords(json.records);
+        if (json.shiftName !== undefined) setShiftName(json.shiftName);
+      })
+      .finally(() => setLoading(false));
+  }, [month]);
+
+  const [year, monthNum] = month.split("-").map(Number);
+  const monthIdx = monthNum - 1;
+
+  // Map tanggal YYYY-MM-DD -> AttendanceRecord
+  const recordByDate = useMemo(() => {
+    const map = new Map<string, AttendanceRecord>();
+    for (const rec of records) {
+      map.set(rec.date.slice(0, 10), rec);
+    }
+    return map;
+  }, [records]);
+
+  // Bangun grid kalender lengkap (Minggu..Sabtu, termasuk hari bulan sebelumnya/berikutnya yang pudar)
+  const calendarDays = useMemo(() => {
+    const firstDayOfWeek = new Date(Date.UTC(year, monthIdx, 1)).getUTCDay();
+    const daysInMonth = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
+    const daysInPrevMonth = new Date(Date.UTC(year, monthIdx, 0)).getUTCDate();
+
+    const cells: Array<{
+      dateStr: string;
+      dayNumber: number;
+      dayOfWeek: number;
+      inCurrentMonth: boolean;
+    }> = [];
+
+    // Leading days from previous month
+    for (let i = firstDayOfWeek - 1; i >= 0; i--) {
+      const d = daysInPrevMonth - i;
+      const prevM = monthIdx === 0 ? 11 : monthIdx - 1;
+      const prevY = monthIdx === 0 ? year - 1 : year;
+      const dow = new Date(Date.UTC(prevY, prevM, d)).getUTCDay();
+      cells.push({
+        dateStr: toYmd(prevY, prevM, d),
+        dayNumber: d,
+        dayOfWeek: dow,
+        inCurrentMonth: false,
+      });
+    }
+
+    // Current month days
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dow = new Date(Date.UTC(year, monthIdx, d)).getUTCDay();
+      cells.push({
+        dateStr: toYmd(year, monthIdx, d),
+        dayNumber: d,
+        dayOfWeek: dow,
+        inCurrentMonth: true,
+      });
+    }
+
+    // Trailing days from next month agar baris kalender rapi kelipatan 7
+    const remainder = cells.length % 7;
+    if (remainder !== 0) {
+      const needed = 7 - remainder;
+      const nextM = monthIdx === 11 ? 0 : monthIdx + 1;
+      const nextY = monthIdx === 11 ? year + 1 : year;
+      for (let d = 1; d <= needed; d++) {
+        const dow = new Date(Date.UTC(nextY, nextM, d)).getUTCDay();
+        cells.push({
+          dateStr: toYmd(nextY, nextM, d),
+          dayNumber: d,
+          dayOfWeek: dow,
+          inCurrentMonth: false,
+        });
+      }
+    }
+
+    return cells;
+  }, [year, monthIdx]);
+
+  // Hitung ringkasan bulan berjalan
+  const summary = useMemo(() => {
+    let masuk = 0;
+    let izinSakit = 0;
+    let cuti = 0;
+    let libur = 0;
+
+    for (const cell of calendarDays) {
+      if (!cell.inCurrentMonth) continue;
+      const rec = recordByDate.get(cell.dateStr);
+      if (rec) {
+        if (rec.status === "HADIR" || rec.status === "TERLAMBAT") masuk++;
+        else if (rec.status === "IZIN" || rec.status === "SAKIT") izinSakit++;
+        else if (rec.status === "CUTI") cuti++;
+      } else if (getHolidayLabel(cell.dateStr, cell.dayOfWeek, shiftName)) {
+        libur++;
+      }
+    }
+
+    return { masuk, izinSakit, cuti, libur };
+  }, [calendarDays, recordByDate, shiftName]);
+
+  function stepMonth(delta: number) {
+    const d = new Date(Date.UTC(year, monthIdx + delta, 1));
+    const newMonth = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    setMonth(newMonth);
+    setSelectedDate(`${newMonth}-01`);
+  }
+
+  function handleMonthInput(val: string) {
+    if (!val) return;
+    setMonth(val);
+    setSelectedDate(val === todayStr.slice(0, 7) ? todayStr : `${val}-01`);
+  }
+
+  function handleYearChange(newYear: number) {
+    const newMonth = `${newYear}-${String(monthNum).padStart(2, "0")}`;
+    setMonth(newMonth);
+    setSelectedDate(
+      newMonth === todayStr.slice(0, 7) ? todayStr : `${newMonth}-01`
+    );
+  }
+
+  const baseYear = Number(todayStr.slice(0, 4));
+  const yearOptions = Array.from(
+    new Set([baseYear - 2, baseYear - 1, baseYear, baseYear + 1, baseYear + 2, year])
+  ).sort((a, b) => a - b);
+
+  // Detail tanggal yang sedang dipilih
+  const selectedParts = selectedDate.split("-").map(Number);
+  const selectedUtc = new Date(
+    Date.UTC(selectedParts[0], selectedParts[1] - 1, selectedParts[2])
+  );
+  const selectedDow = selectedUtc.getUTCDay();
+  const selectedRecord = recordByDate.get(selectedDate) ?? null;
+  const selectedHoliday = getHolidayLabel(selectedDate, selectedDow, shiftName);
+
+  const selectedFullLabel = selectedUtc.toLocaleDateString("id-ID", {
+    timeZone: "UTC",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+  const selectedShortHeader = `${selectedParts[2]} ${MONTH_NAMES[selectedParts[1] - 1]} ${selectedParts[0]}`;
+
+  return (
+    <div className="px-4 pt-5 pb-4 space-y-4">
+      {/* Header Atas ala Referensi */}
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">
+            {selectedShortHeader}
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Riwayat Kehadiran &bull; {MONTH_NAMES[monthIdx]} {year}
+          </p>
+        </div>
+
+        {/* Dropdown Pilih Tahun */}
+        <div className="relative shrink-0">
+          <select
+            value={year}
+            onChange={(e) => handleYearChange(Number(e.target.value))}
+            aria-label="Pilih tahun"
+            className="appearance-none rounded-2xl bg-white border border-slate-200/80 shadow-xs pl-3.5 pr-8 py-2 text-xs font-bold text-slate-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+          >
+            {yearOptions.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
+      </div>
+
+      {/* Navigasi Periode Bulan */}
+      <div className="flex items-center justify-between gap-2 bg-white rounded-2xl border border-slate-200/80 px-3 py-2 shadow-xs">
+        <button
+          type="button"
+          onClick={() => stepMonth(-1)}
+          aria-label="Bulan sebelumnya"
+          className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-700 transition"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+
+        <label className="relative inline-flex items-center gap-2 px-3 py-1 rounded-xl hover:bg-slate-50 cursor-pointer text-xs font-bold text-slate-800">
+          <CalendarIcon className="w-3.5 h-3.5 text-indigo-600" />
+          <span>
+            {MONTH_NAMES[monthIdx]} {year}
+          </span>
+          <input
+            type="month"
+            value={month}
+            onChange={(e) => handleMonthInput(e.target.value)}
+            aria-label="Pilih periode bulan"
+            className="absolute inset-0 opacity-0 cursor-pointer"
+          />
+        </label>
+
+        <button
+          type="button"
+          onClick={() => stepMonth(1)}
+          aria-label="Bulan berikutnya"
+          className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-700 transition"
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Kartu Kalender Frosted Ala Referensi */}
+      <div className="rounded-[1.75rem] bg-gradient-to-br from-white via-slate-50/90 to-indigo-50/40 border border-slate-200/80 shadow-sm p-4">
+        {/* Header Nama Hari */}
+        <div className="grid grid-cols-7 mb-2">
+          {DAY_LABELS.map((day, idx) => (
+            <div
+              key={day}
+              className={`text-center text-[10px] font-bold tracking-wider ${
+                idx === 0 ? "text-rose-400" : "text-slate-400"
+              }`}
+            >
+              {day}
+            </div>
+          ))}
+        </div>
+
+        {/* Grid Tanggal */}
+        {loading ? (
+          <div className="h-60 rounded-2xl bg-slate-100 animate-pulse" />
+        ) : (
+          <div className="grid grid-cols-7 gap-y-1.5">
+            {calendarDays.map((cell) => {
+              const rec = cell.inCurrentMonth
+                ? recordByDate.get(cell.dateStr)
+                : undefined;
+              const holiday = cell.inCurrentMonth
+                ? getHolidayLabel(cell.dateStr, cell.dayOfWeek, shiftName)
+                : null;
+              const isSelected =
+                cell.inCurrentMonth && cell.dateStr === selectedDate;
+              const isToday = cell.inCurrentMonth && cell.dateStr === todayStr;
+
+              // Tentukan warna titik indikator di bawah angka tanggal
+              let dotColor: string | null = null;
+              if (rec) {
+                dotColor = STATUS_STYLE[rec.status]?.dot ?? "bg-slate-400";
+              } else if (holiday) {
+                dotColor = "bg-rose-400";
+              }
+
+              return (
+                <button
+                  key={cell.dateStr}
+                  type="button"
+                  disabled={!cell.inCurrentMonth}
+                  onClick={() => setSelectedDate(cell.dateStr)}
+                  className={`h-11 rounded-2xl flex flex-col items-center justify-center relative transition ${
+                    !cell.inCurrentMonth
+                      ? "text-slate-300 cursor-default"
+                      : isSelected
+                        ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold"
+                        : isToday
+                          ? "bg-indigo-50 text-indigo-700 font-bold ring-1 ring-indigo-200"
+                          : holiday && !rec
+                            ? "text-rose-500 font-semibold hover:bg-rose-50/70"
+                            : "text-slate-800 font-medium hover:bg-white/80"
+                  }`}
+                >
+                  <span className="text-sm leading-none">{cell.dayNumber}</span>
+
+                  {/* Dot Indikator di bawah tanggal */}
+                  <span className="mt-1 h-1.5 flex items-center justify-center">
+                    {dotColor && (
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${dotColor} ${
+                          isSelected ? "ring-2 ring-white" : ""
+                        }`}
+                      />
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Legenda Warna Titik */}
+        <div className="mt-3 pt-3 border-t border-slate-200/70 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 text-[10px] font-semibold text-slate-600">
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            Masuk
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
+            Terlambat
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-sky-500" />
+            Izin
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-indigo-500" />
+            Cuti
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-rose-400" />
+            Libur
+          </span>
+        </div>
+      </div>
+
+      {/* Ringkasan Angka Bulan Ini */}
+      <div className="grid grid-cols-4 gap-2">
+        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
+          <p className="text-lg font-extrabold text-emerald-600">
+            {summary.masuk}
+          </p>
+          <p className="text-[10px] font-semibold text-slate-500">Masuk</p>
+        </div>
+        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
+          <p className="text-lg font-extrabold text-sky-600">
+            {summary.izinSakit}
+          </p>
+          <p className="text-[10px] font-semibold text-slate-500">Izin/Sakit</p>
+        </div>
+        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
+          <p className="text-lg font-extrabold text-indigo-600">
+            {summary.cuti}
+          </p>
+          <p className="text-[10px] font-semibold text-slate-500">Cuti</p>
+        </div>
+        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
+          <p className="text-lg font-extrabold text-rose-500">
+            {summary.libur}
+          </p>
+          <p className="text-[10px] font-semibold text-slate-500">Libur</p>
+        </div>
+      </div>
+
+      {/* Kartu Detail Tanggal Terpilih */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              Detail Tanggal
+            </p>
+            <h2 className="text-sm font-bold text-slate-900 capitalize mt-0.5">
+              {selectedFullLabel}
+            </h2>
+          </div>
+
+          {selectedRecord ? (
+            <span
+              className={`text-[11px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${
+                STATUS_STYLE[selectedRecord.status]?.badge ||
+                "bg-slate-100 text-slate-700 border-slate-200"
+              }`}
+            >
+              {STATUS_STYLE[selectedRecord.status]?.label ||
+                selectedRecord.status}
+            </span>
+          ) : selectedHoliday ? (
+            <span className="text-[11px] font-bold px-2.5 py-1 rounded-full border bg-rose-50 text-rose-700 border-rose-200 shrink-0">
+              Libur
+            </span>
+          ) : (
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 shrink-0">
+              Tidak Ada Catatan
+            </span>
+          )}
+        </div>
+
+        {selectedRecord ? (
+          <>
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-100">
+                <p className="text-[10px] text-slate-500 flex items-center gap-1">
+                  <Clock className="w-3 h-3" /> Masuk
+                </p>
+                <p className="text-sm font-bold font-mono text-slate-900 mt-0.5">
+                  {formatTimeWib(selectedRecord.checkInTime)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-100">
+                <p className="text-[10px] text-slate-500 flex items-center gap-1">
+                  <Clock className="w-3 h-3" /> Pulang
+                </p>
+                <p className="text-sm font-bold font-mono text-slate-900 mt-0.5">
+                  {formatTimeWib(selectedRecord.checkOutTime)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-100">
+                <p className="text-[10px] text-slate-500">Durasi</p>
+                <p className="text-sm font-bold text-teal-700 mt-0.5">
+                  {formatDuration(
+                    calculateWorkMinutes(
+                      selectedRecord.checkInTime,
+                      selectedRecord.checkOutTime
+                    )
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="text-xs text-slate-600 flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              <span>
+                {selectedRecord.site.name}
+                {selectedRecord.shift ? ` • ${selectedRecord.shift.name}` : ""}
+                {selectedRecord.checkInDistance !== null
+                  ? ` (${selectedRecord.checkInDistance} m)`
+                  : ""}
+              </span>
+            </div>
+
+            {selectedRecord.notes && (
+              <div className="rounded-xl bg-amber-50 border border-amber-100 p-2.5 text-xs text-amber-900">
+                <strong>Catatan:</strong> {selectedRecord.notes}
+              </div>
+            )}
+
+            {(selectedRecord.checkInPhoto || selectedRecord.checkOutPhoto) && (
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                {selectedRecord.checkInPhoto && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setZoomPhoto({
+                        url: selectedRecord.checkInPhoto!,
+                        title: `Foto Masuk (${selectedShortHeader})`,
+                      })
+                    }
+                    className="text-left group"
+                  >
+                    <p className="text-[10px] font-semibold text-slate-500 mb-1">
+                      Foto Masuk
+                    </p>
+                    <img
+                      src={selectedRecord.checkInPhoto}
+                      alt="Foto Masuk"
+                      className="w-full aspect-[4/3] object-cover rounded-xl border border-slate-200 group-hover:opacity-90 transition"
+                    />
+                  </button>
+                )}
+                {selectedRecord.checkOutPhoto && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setZoomPhoto({
+                        url: selectedRecord.checkOutPhoto!,
+                        title: `Foto Pulang (${selectedShortHeader})`,
+                      })
+                    }
+                    className="text-left group"
+                  >
+                    <p className="text-[10px] font-semibold text-slate-500 mb-1">
+                      Foto Pulang
+                    </p>
+                    <img
+                      src={selectedRecord.checkOutPhoto}
+                      alt="Foto Pulang"
+                      className="w-full aspect-[4/3] object-cover rounded-xl border border-slate-200 group-hover:opacity-90 transition"
+                    />
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        ) : selectedHoliday ? (
+          <div className="rounded-xl bg-rose-50/70 border border-rose-100 p-3 text-xs text-rose-800">
+            <strong>Keterangan:</strong> {selectedHoliday}
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500">
+            Tidak ada data absensi, izin, atau cuti pada tanggal ini.
+          </p>
+        )}
+      </div>
+
+      {/* Modal Preview Foto */}
+      {zoomPhoto && (
+        <div
+          onClick={() => setZoomPhoto(null)}
+          className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-[380px] w-full p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold text-slate-800">
+                {zoomPhoto.title}
+              </p>
+              <button
+                type="button"
+                onClick={() => setZoomPhoto(null)}
+                className="p-1.5 rounded-full bg-slate-100 text-slate-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img
+              src={zoomPhoto.url}
+              alt={zoomPhoto.title}
+              className="w-full rounded-2xl object-cover"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,166 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  OUTSOURCING
+}
+
+enum Gender {
+  LAKI_LAKI
+  PEREMPUAN
+}
+
+enum AttendanceStatus {
+  HADIR
+  TERLAMBAT
+  IZIN
+  SAKIT
+  CUTI
+  ALPHA
+}
+
+enum LeaveType {
+  IZIN
+  SAKIT
+  CUTI
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Position {
+  id                 Int      @id @default(autoincrement())
+  name               String   @unique @db.VarChar(100)
+  allowOutsideRadius Boolean  @default(false)
+  description        String?  @db.VarChar(255)
+  users              User[]
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("positions")
+}
+
+model Site {
+  id           Int          @id @default(autoincrement())
+  name         String       @db.VarChar(150)
+  clientName   String       @db.VarChar(150)
+  address      String       @db.Text
+  latitude     Float
+  longitude    Float
+  radiusMeters Int          @default(150)
+  isActive     Boolean      @default(true)
+  users        User[]
+  attendances  Attendance[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@map("sites")
+}
+
+model Shift {
+  id                   Int          @id @default(autoincrement())
+  name                 String       @unique @db.VarChar(100)
+  startTime            String       @db.VarChar(10)
+  endTime              String       @db.VarChar(10)
+  isOvernight          Boolean      @default(false)
+  lateToleranceMinutes Int          @default(15)
+  users                User[]
+  attendances          Attendance[]
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  @@map("shifts")
+}
+
+model User {
+  id             Int            @id @default(autoincrement())
+  nik            String         @unique @db.VarChar(25)
+  name           String         @db.VarChar(150)
+  gender         Gender?
+  email          String?        @unique @db.VarChar(150)
+  phone          String?        @db.VarChar(30)
+  passwordHash   String         @db.VarChar(255)
+  role           Role           @default(OUTSOURCING)
+  positionId     Int?
+  position       Position?      @relation(fields: [positionId], references: [id], onDelete: SetNull)
+  companyName    String?        @db.VarChar(150)
+  siteId         Int?
+  site           Site?          @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  shiftId        Int?
+  shift          Shift?         @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  isActive       Boolean        @default(true)
+  attendances    Attendance[]
+  leaveRequests  LeaveRequest[] @relation("UserLeaveRequests")
+  reviewedLeaves LeaveRequest[] @relation("AdminReviewedLeaves")
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([positionId])
+  @@index([siteId])
+  @@index([shiftId])
+  @@map("users")
+}
+
+model Attendance {
+  id                 Int              @id @default(autoincrement())
+  userId             Int
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  siteId             Int
+  site               Site             @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  shiftId            Int?
+  shift              Shift?           @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  date               DateTime         @db.Date
+  checkInTime        DateTime?
+  checkOutTime       DateTime?
+  checkInLat         Float?
+  checkInLng         Float?
+  checkOutLat        Float?
+  checkOutLng        Float?
+  checkInDistance    Int?
+  checkOutDistance   Int?
+  isOutsideRadius    Boolean          @default(false)
+  checkInPhoto       String?          @db.VarChar(255)
+  checkOutPhoto      String?          @db.VarChar(255)
+  status             AttendanceStatus @default(HADIR)
+  notes              String?          @db.Text
+  isManualCorrection Boolean          @default(false)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@unique([userId, date])
+  @@index([date])
+  @@index([siteId, date])
+  @@map("attendances")
+}
+
+model LeaveRequest {
+  id            Int         @id @default(autoincrement())
+  userId        Int
+  user          User        @relation("UserLeaveRequests", fields: [userId], references: [id], onDelete: Cascade)
+  type          LeaveType
+  startDate     DateTime    @db.Date
+  endDate       DateTime    @db.Date
+  reason        String      @db.Text
+  attachmentUrl String?     @db.VarChar(255)
+  status        LeaveStatus @default(PENDING)
+  reviewedById  Int?
+  reviewedBy    User?       @relation("AdminReviewedLeaves", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewNote    String?     @db.Text
+  reviewedAt    DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@map("leave_requests")
+}
