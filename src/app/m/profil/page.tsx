@@ -138,9 +138,10 @@ export default function MobileProfilePage() {
 
   return (
     <div className="px-4 pt-5 pb-4 space-y-4">
-      {/* Hero Header Profil Serasi dengan Beranda */}
-      <div className="relative rounded-[1.75rem] bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 text-white p-5 overflow-hidden shadow-xl shadow-teal-900/15">
-        <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-emerald-400/15 blur-2xl pointer-events-none" />
+      {/* Hero Header Profil Serasi dengan Desain Cyan-Teal Glass */}
+      <div className="relative rounded-[1.75rem] bg-gradient-to-br from-[#006b7f]/95 via-[#009cb3]/92 to-[#20c5d8]/92 backdrop-blur-xl border border-white/30 text-white p-5 overflow-hidden shadow-[0_16px_40px_rgba(0,118,138,0.24)]">
+        <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-[#67e8f9]/25 blur-2xl pointer-events-none" />
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent pointer-events-none" />
 
         <div className="relative z-10 flex items-center gap-4">
           <div className="w-16 h-16 rounded-full bg-white border-2 border-white/50 shadow-lg overflow-hidden shrink-0">
@@ -152,14 +153,14 @@ export default function MobileProfilePage() {
           </div>
 
           <div className="min-w-0 flex-1">
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-white/15 backdrop-blur-xs px-2.5 py-0.5 rounded-full text-teal-50">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-white/15 backdrop-blur-xs px-2.5 py-0.5 rounded-full text-cyan-50">
               <ShieldCheck className="w-3 h-3" />
               {user?.position?.name || "Outsourcing"}
             </span>
             <h1 className="text-base font-extrabold leading-snug mt-1 truncate">
               {user?.name}
             </h1>
-            <p className="text-xs text-teal-100/85 font-mono mt-0.5">
+            <p className="text-xs text-cyan-50/85 font-mono mt-0.5">
               NIK: {user?.nik}
             </p>
           </div>
@@ -167,12 +168,12 @@ export default function MobileProfilePage() {
       </div>
 
       {/* Identitas Karyawan */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs space-y-3">
-        <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+      <div className="glass-card rounded-3xl p-4 space-y-3">
+        <h2 className="text-xs font-bold text-[#567079] uppercase tracking-wider">
           Informasi Karyawan
         </h2>
 
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-white/60">
           {identityItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -180,13 +181,13 @@ export default function MobileProfilePage() {
                 key={item.label}
                 className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs"
               >
-                <span className="text-slate-500 flex items-center gap-2 shrink-0">
-                  <span className="w-7 h-7 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center">
+                <span className="text-[#567079] flex items-center gap-2 shrink-0">
+                  <span className="w-7 h-7 rounded-lg bg-white/75 border border-white text-[#007c92] flex items-center justify-center shadow-2xs">
                     <Icon className="w-3.5 h-3.5" />
                   </span>
                   {item.label}
                 </span>
-                <span className="font-semibold text-slate-800 text-right truncate">
+                <span className="font-semibold text-[#0f2a33] text-right truncate">
                   {item.value}
                 </span>
               </div>
@@ -196,63 +197,97 @@ export default function MobileProfilePage() {
       </div>
 
       {/* Penempatan & Jadwal Shift */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs space-y-3 text-xs">
-        <h2 className="font-bold text-slate-800 flex items-center gap-1.5 text-sm">
-          <MapPin className="w-4 h-4 text-teal-600" />
+      <div className="glass-card rounded-3xl p-4 space-y-3 text-xs">
+        <h2 className="font-bold text-[#0f2a33] flex items-center gap-1.5 text-sm">
+          <MapPin className="w-4 h-4 text-[#008fa6]" />
           Penempatan &amp; Shift Kerja
         </h2>
 
-        <div className="rounded-xl bg-slate-50 border border-slate-100 p-3.5 space-y-1">
+        <div className="glass-tile rounded-2xl p-3.5 space-y-1">
           <div className="flex items-center justify-between gap-2">
-            <p className="font-bold text-slate-900 text-sm">
+            <p className="font-bold text-[#0f2a33] text-sm">
               {user?.site?.name || "-"}
             </p>
-            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/85 text-[#007c92] border border-cyan-200/70">
               Radius {user?.site?.radiusMeters ?? 150} m
             </span>
           </div>
-          <p className="text-slate-600 leading-relaxed">
+          <p className="text-[#567079] leading-relaxed">
             {user?.site?.address || "-"}
           </p>
         </div>
 
-        <div className="rounded-xl bg-gradient-to-r from-teal-50 to-emerald-50/70 border border-teal-200/70 p-3.5 flex items-center justify-between gap-3">
-          <div>
-            <p className="font-bold text-teal-900 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-teal-700" />
-              {user?.shift?.name || "Shift Belum Diatur"}
-            </p>
-            {user?.shift && (
-              <p className="text-[11px] text-teal-700 mt-0.5">
-                Toleransi terlambat {user.shift.lateToleranceMinutes} menit
-              </p>
-            )}
-          </div>
-          {user?.shift && (
-            <span className="font-mono font-extrabold text-teal-900 text-sm bg-white/80 px-2.5 py-1 rounded-xl border border-teal-200/70 shrink-0">
-              {user.shift.startTime} - {user.shift.endTime}
-            </span>
-          )}
-        </div>
+        {(() => {
+          const isSecurity = (user?.position?.name || "")
+            .toLowerCase()
+            .includes("security");
+
+          if (isSecurity) {
+            return (
+              <div className="rounded-2xl bg-cyan-50/75 backdrop-blur-md border border-cyan-200/60 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-bold text-[#0f2a33] flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#007c92]" />
+                      Rolling Shift Security
+                    </p>
+                    <p className="text-[11px] text-[#007c92] mt-0.5">
+                      Toleransi terlambat 30 menit (pilih shift saat absen)
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[11px] font-mono font-bold text-[#0f2a33]">
+                  <div className="bg-white/85 px-2.5 py-1.5 rounded-xl border border-white text-center">
+                    Pagi: 08:00 - 20:00
+                  </div>
+                  <div className="bg-white/85 px-2.5 py-1.5 rounded-xl border border-white text-center">
+                    Malam: 20:00 - 08:00
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className="rounded-2xl bg-cyan-50/75 backdrop-blur-md border border-cyan-200/60 p-3.5 flex items-center justify-between gap-3">
+              <div>
+                <p className="font-bold text-[#0f2a33] flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-[#007c92]" />
+                  {user?.shift?.name || "Shift Belum Diatur"}
+                </p>
+                {user?.shift && (
+                  <p className="text-[11px] text-[#007c92] mt-0.5">
+                    Toleransi terlambat {user.shift.lateToleranceMinutes} menit
+                  </p>
+                )}
+              </div>
+              {user?.shift && (
+                <span className="font-mono font-extrabold text-[#0f2a33] text-sm bg-white/85 px-2.5 py-1 rounded-xl border border-white shrink-0">
+                  {user.shift.startTime} - {user.shift.endTime}
+                </span>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Ganti Kata Sandi (Dropdown / Accordion) */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div className="glass-card rounded-3xl overflow-hidden">
         <button
           type="button"
           onClick={() => setShowPasswordForm((prev) => !prev)}
           aria-expanded={showPasswordForm}
-          className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-50/80 transition"
+          className="w-full p-4 flex items-center justify-between text-left hover:bg-white/50 transition"
         >
-          <span className="text-xs font-bold text-slate-800 flex items-center gap-2">
-            <span className="w-7 h-7 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center">
+          <span className="text-xs font-bold text-[#0f2a33] flex items-center gap-2">
+            <span className="w-7 h-7 rounded-lg bg-[#e6f7fa] text-[#007c92] flex items-center justify-center">
               <KeyRound className="w-3.5 h-3.5" />
             </span>
             Ganti Kata Sandi
           </span>
           <ChevronDown
             className={`w-4 h-4 text-slate-400 transition-transform duration-300 ${
-              showPasswordForm ? "rotate-180 text-teal-600" : ""
+              showPasswordForm ? "rotate-180 text-[#008fa6]" : ""
             }`}
           />
         </button>
@@ -288,7 +323,7 @@ export default function MobileProfilePage() {
                 placeholder="Kata sandi lama"
                 required
                 tabIndex={showPasswordForm ? 0 : -1}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:bg-white transition"
+                className="w-full rounded-xl border border-white/80 bg-white/60 px-3.5 py-2.5 text-xs text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/20 focus:border-[#008fa6] focus:bg-white transition"
               />
               <input
                 type="password"
@@ -298,13 +333,13 @@ export default function MobileProfilePage() {
                 required
                 minLength={6}
                 tabIndex={showPasswordForm ? 0 : -1}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:bg-white transition"
+                className="w-full rounded-xl border border-white/80 bg-white/60 px-3.5 py-2.5 text-xs text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/20 focus:border-[#008fa6] focus:bg-white transition"
               />
               <button
                 type="submit"
                 disabled={savingPw}
                 tabIndex={showPasswordForm ? 0 : -1}
-                className="w-full py-3 rounded-full bg-gradient-to-r from-teal-700 to-emerald-700 hover:from-teal-800 hover:to-emerald-800 text-white text-xs font-bold shadow-md shadow-teal-900/15 transition disabled:opacity-60"
+                className="w-full py-3 rounded-full bg-[#0a5e70] hover:bg-[#074857] text-white text-xs font-bold shadow-md shadow-[#0a5e70]/20 transition disabled:opacity-60"
               >
                 {savingPw ? "Menyimpan..." : "Simpan Kata Sandi Baru"}
               </button>

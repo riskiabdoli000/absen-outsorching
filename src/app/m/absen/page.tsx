@@ -8,12 +8,22 @@ import {
   CheckCircle2,
   LocateFixed,
   MapPin,
+  Moon,
   RefreshCw,
   Send,
+  Sun,
   Upload,
 } from "lucide-react";
 import { calculateDistanceMeters } from "@/lib/geo";
 import { formatTimeWib } from "@/lib/time";
+
+interface ShiftOption {
+  id: number;
+  name: string;
+  startTime: string;
+  endTime: string;
+  isOvernight: boolean;
+}
 
 interface DashboardState {
   user: {
@@ -23,21 +33,20 @@ interface DashboardState {
     site: {
       id: number;
       name: string;
+      address?: string;
       latitude: number;
       longitude: number;
       radiusMeters: number;
     } | null;
-    shift: {
-      name: string;
-      startTime: string;
-      endTime: string;
-    } | null;
+    shift: ShiftOption | null;
   };
+  availableShifts?: ShiftOption[];
   activeAttendance: {
     id: number;
     checkInTime: string | null;
     checkOutTime: string | null;
     status: string;
+    shift?: ShiftOption | null;
   } | null;
 }
 
@@ -53,6 +62,8 @@ export default function MobileAbsenPage() {
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
     null
   );
+  const [resolvedAddress, setResolvedAddress] = useState<string | null>(null);
+  const [addressLoading, setAddressLoading] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [gpsLoading, setGpsLoading] = useState(true);
 
@@ -61,6 +72,8 @@ export default function MobileAbsenPage() {
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
 
   const [notes, setNotes] = useState("");
+  const [isDinasLuar, setIsDinasLuar] = useState(false);
+  const [selectedShiftId, setSelectedShiftId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitResult, setSubmitResult] = useState<{
     ok: boolean;
@@ -100,9 +113,27 @@ export default function MobileAbsenPage() {
     }
   }, []);
 
+  const fetchAddress = useCallback(async (lat: number, lng: number) => {
+    setAddressLoading(true);
+    try {
+      const res = await fetch(
+        `/api/employee/geocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`
+      );
+      const json = await res.json();
+      if (json.address) {
+        setResolvedAddress(json.address);
+      }
+    } catch {
+      // Fallback ditangani saat watermark
+    } finally {
+      setAddressLoading(false);
+    }
+  }, []);
+
   const fetchLocation = useCallback(() => {
     setGpsLoading(true);
     setGpsError(null);
+    setResolvedAddress(null);
     if (!navigator.geolocation) {
       setGpsError("Perangkat tidak mendukung GPS.");
       setGpsLoading(false);
@@ -111,11 +142,11 @@ export default function MobileAbsenPage() {
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setCoords({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        });
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setCoords({ lat, lng });
         setGpsLoading(false);
+        fetchAddress(lat, lng);
       },
       (err) => {
         setGpsError(
@@ -127,13 +158,31 @@ export default function MobileAbsenPage() {
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
-  }, []);
+  }, [fetchAddress]);
 
   useEffect(() => {
     fetch("/api/employee/dashboard")
       .then((res) => res.json())
       .then((json) => {
-        if (!json.error) setInfo(json);
+        if (!json.error) {
+          setInfo(json);
+          const shifts: ShiftOption[] = json.availableShifts || [];
+          if (shifts.length > 0) {
+            const wibHour = Number(
+              new Date().toLocaleTimeString("en-US", {
+                timeZone: "Asia/Jakarta",
+                hour: "2-digit",
+                hour12: false,
+              })
+            );
+            const preferNight = wibHour >= 16 || wibHour < 5;
+            const matched =
+              shifts.find((s) => s.isOvernight === preferNight) ||
+              shifts.find((s) => s.id === json.user?.shift?.id) ||
+              shifts[0];
+            setSelectedShiftId(matched.id);
+          }
+        }
       })
       .finally(() => setLoadingInfo(false));
 
@@ -144,6 +193,112 @@ export default function MobileAbsenPage() {
       stopCamera();
     };
   }, [fetchLocation, startCamera, stopCamera]);
+
+  function wrapCanvasLines(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    maxWidth: number
+  ): string[] {
+    const words = text.split(/\s+/);
+    const lines: string[] = [];
+    let current = "";
+    for (const word of words) {
+      const test = current ? `${current} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && current) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = test;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
+  }
+
+  function applyLocationWatermark(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number
+  ) {
+    const paddingX = Math.max(12, Math.round(width * 0.025));
+    const baseFont = Math.max(12, Math.round(width * 0.023));
+    const smallFont = Math.max(11, Math.round(width * 0.02));
+    const lineHeight = Math.round(smallFont * 1.38);
+
+    const nowText = new Date().toLocaleString("id-ID", {
+      timeZone: "Asia/Jakarta",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    });
+
+    const empName = info?.user.name || "Karyawan";
+    const empPos = info?.user.position?.name || "Outsourcing";
+    const coordText = coords
+      ? `Koordinat: ${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`
+      : "Koordinat: GPS belum tersedia";
+
+    const fallbackSiteAddr =
+      info?.user.site &&
+      coords &&
+      calculateDistanceMeters(
+        coords.lat,
+        coords.lng,
+        info.user.site.latitude,
+        info.user.site.longitude
+      ) <= info.user.site.radiusMeters
+        ? `${info.user.site.name}${info.user.site.address ? `, ${info.user.site.address}` : ""}`
+        : null;
+
+    const fullAddress =
+      resolvedAddress ||
+      fallbackSiteAddr ||
+      "Alamat otomatis tidak terjangkau (lihat titik koordinat)";
+
+    ctx.font = `500 ${smallFont}px sans-serif`;
+    const addressLines = wrapCanvasLines(
+      ctx,
+      `Lokasi: ${fullAddress}`,
+      width - paddingX * 2
+    ).slice(0, 3);
+
+    const boxHeight =
+      16 + // top/bottom inner padding
+      Math.round(baseFont * 1.4) + // line 1 (name + position)
+      lineHeight + // line 2 (date + coords)
+      addressLines.length * lineHeight +
+      6;
+
+    ctx.fillStyle = "rgba(11, 40, 48, 0.82)";
+    ctx.fillRect(0, height - boxHeight, width, boxHeight);
+
+    // Accent strip di atas bar watermark
+    ctx.fillStyle = "#22d3ee";
+    ctx.fillRect(0, height - boxHeight, width, 3);
+
+    let y = height - boxHeight + 18 + Math.round(baseFont * 0.4);
+
+    ctx.fillStyle = "#67e8f9";
+    ctx.font = `bold ${baseFont}px sans-serif`;
+    ctx.fillText(`${empName} • ${empPos}`, paddingX, y);
+    y += Math.round(baseFont * 1.38);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `600 ${smallFont}px sans-serif`;
+    ctx.fillText(`${nowText} WIB | ${coordText}`, paddingX, y);
+    y += lineHeight;
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = `500 ${smallFont}px sans-serif`;
+    for (const line of addressLines) {
+      ctx.fillText(line, paddingX, y);
+      y += lineHeight;
+    }
+  }
 
   function captureSelfie() {
     const video = videoRef.current;
@@ -165,20 +320,9 @@ export default function MobileAbsenPage() {
     ctx.drawImage(video, 0, 0, width, height);
     ctx.restore();
 
-    // Watermark waktu & lokasi di bagian bawah foto
-    const nowText = new Date().toLocaleString("id-ID", {
-      timeZone: "Asia/Jakarta",
-    });
-    const locText = coords
-      ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
-      : "GPS";
-    ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
-    ctx.fillRect(0, height - 44, width, 44);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 14px sans-serif";
-    ctx.fillText(`${nowText} WIB | ${locText}`, 12, height - 16);
+    applyLocationWatermark(ctx, width, height);
 
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
     setPhotoDataUrl(dataUrl);
     stopCamera();
   }
@@ -193,10 +337,29 @@ export default function MobileAbsenPage() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setPhotoDataUrl(reader.result);
+      if (typeof reader.result !== "string") return;
+      const img = new Image();
+      img.onload = () => {
+        const canvas = canvasRef.current;
+        if (!canvas) {
+          setPhotoDataUrl(reader.result as string);
+          stopCamera();
+          return;
+        }
+        const maxW = 960;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const width = Math.round(img.width * scale);
+        const height = Math.round(img.height * scale);
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, width, height);
+        applyLocationWatermark(ctx, width, height);
+        setPhotoDataUrl(canvas.toDataURL("image/jpeg", 0.85));
         stopCamera();
-      }
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   }
@@ -231,9 +394,12 @@ export default function MobileAbsenPage() {
     distance !== null && site ? distance <= site.radiusMeters : false;
   const allowOutside = info?.user.position?.allowOutsideRadius ?? false;
   const radiusBlocked = distance !== null && !isInsideRadius && !allowOutside;
+  const dinasMode =
+    allowOutside && (isDinasLuar || (distance !== null && !isInsideRadius));
+  const notesMissing = dinasMode && notes.trim().length === 0;
 
   async function handleSubmit() {
-    if (!coords || !photoDataUrl) return;
+    if (!coords || !photoDataUrl || notesMissing) return;
     setSubmitting(true);
     setSubmitResult(null);
 
@@ -247,6 +413,8 @@ export default function MobileAbsenPage() {
           longitude: coords.lng,
           photoDataUrl,
           notes,
+          isDinasLuar: dinasMode,
+          shiftId: !isCheckOut ? selectedShiftId : undefined,
         }),
       });
       const data = await res.json();
@@ -275,22 +443,29 @@ export default function MobileAbsenPage() {
     }
   }
 
+  const availableShifts = info?.availableShifts ?? [];
+  const chosenShift =
+    availableShifts.find((s) => s.id === selectedShiftId) ?? info?.user.shift;
+  const activeShiftDisplay = isCheckOut
+    ? activeAtt?.shift ?? info?.user.shift
+    : chosenShift;
+
   return (
     <div className="p-4 space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-bold text-slate-900">
+          <h1 className="text-lg font-extrabold text-[#0f2a33]">
             {isCheckOut ? "Absen Pulang" : "Absen Masuk"}
           </h1>
-          <p className="text-xs text-slate-500">
-            {info?.user.shift
-              ? `${info.user.shift.name} (${info.user.shift.startTime} - ${info.user.shift.endTime})`
+          <p className="text-xs text-[#567079]">
+            {activeShiftDisplay
+              ? `${activeShiftDisplay.name} (${activeShiftDisplay.startTime} - ${activeShiftDisplay.endTime})`
               : "Pastikan lokasi & selfie jelas"}
           </p>
         </div>
         {isCheckOut && activeAtt?.checkInTime && (
-          <span className="text-[11px] font-semibold bg-teal-50 text-teal-700 border border-teal-200 px-2.5 py-1 rounded-full">
+          <span className="text-[11px] font-semibold bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2] px-2.5 py-1 rounded-full">
             Masuk: {formatTimeWib(activeAtt.checkInTime)}
           </span>
         )}
@@ -301,29 +476,86 @@ export default function MobileAbsenPage() {
           Anda tercatat sedang <strong>{activeAtt?.status}</strong> hari ini.
         </div>
       ) : isDoneToday ? (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 text-center space-y-2">
-          <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
-          <p className="text-sm font-bold text-emerald-900">
+        <div className="bg-[#e6f7fa] border border-[#bfeaf2] rounded-2xl p-5 text-center space-y-2">
+          <CheckCircle2 className="w-10 h-10 text-[#009cb3] mx-auto" />
+          <p className="text-sm font-bold text-[#0f2a33]">
             Absen Masuk & Pulang Hari Ini Sudah Selesai
           </p>
-          <p className="text-xs text-emerald-700">
+          <p className="text-xs text-[#007c92]">
             Masuk: {formatTimeWib(activeAtt?.checkInTime)} &bull; Pulang:{" "}
             {formatTimeWib(activeAtt?.checkOutTime)}
           </p>
         </div>
       ) : (
         <>
+          {/* Pilihan Shift Khusus Security (Rolling Shift saat Check-In) */}
+          {!isCheckOut && availableShifts.length > 0 && (
+            <div className="glass-card rounded-3xl p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#0f2a33]">
+                  Pilih Shift Jaga (Security)
+                </span>
+                <span className="text-[10px] font-semibold text-[#567079]">
+                  Rolling Shift
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {availableShifts.map((sh) => {
+                  const active = sh.id === selectedShiftId;
+                  return (
+                    <button
+                      key={sh.id}
+                      type="button"
+                      onClick={() => setSelectedShiftId(sh.id)}
+                      className={`p-3 rounded-2xl border text-left transition ${
+                        active
+                          ? "bg-[#0a5e70] text-white border-[#0a5e70] shadow-md shadow-[#0a5e70]/25"
+                          : "glass-tile text-[#0f2a33] hover:bg-white/75"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold">
+                          {sh.isOvernight ? "Shift Malam" : "Shift Pagi"}
+                        </span>
+                        {sh.isOvernight ? (
+                          <Moon
+                            className={`w-3.5 h-3.5 ${
+                              active ? "text-cyan-300" : "text-indigo-500"
+                            }`}
+                          />
+                        ) : (
+                          <Sun
+                            className={`w-3.5 h-3.5 ${
+                              active ? "text-amber-300" : "text-amber-500"
+                            }`}
+                          />
+                        )}
+                      </div>
+                      <p
+                        className={`text-[11px] font-mono mt-1 ${
+                          active ? "text-cyan-100" : "text-[#567079]"
+                        }`}
+                      >
+                        {sh.startTime} - {sh.endTime}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Kartu GPS & Geofencing */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5">
+          <div className="glass-card rounded-3xl p-4 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-teal-600" />
+              <span className="text-xs font-bold text-[#0f2a33] flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-[#008fa6]" />
                 Lokasi Penempatan: {site?.name || "-"}
               </span>
               <button
                 type="button"
                 onClick={fetchLocation}
-                className="text-xs font-semibold text-teal-700 flex items-center gap-1 hover:underline"
+                className="text-xs font-semibold text-[#007c92] flex items-center gap-1 hover:underline"
               >
                 <LocateFixed className="w-3.5 h-3.5" />
                 Perbarui GPS
@@ -331,7 +563,7 @@ export default function MobileAbsenPage() {
             </div>
 
             {gpsLoading ? (
-              <div className="text-xs text-slate-500 py-1">
+              <div className="text-xs text-[#567079] py-1">
                 Mendeteksi koordinat GPS Anda...
               </div>
             ) : gpsError ? (
@@ -340,17 +572,21 @@ export default function MobileAbsenPage() {
               </div>
             ) : (
               <div className="flex items-center justify-between gap-2 pt-1">
-                <div className="text-xs text-slate-600">
+                <div className="text-xs text-[#567079]">
                   Jarak ke lokasi:{" "}
-                  <strong className="text-slate-900">{distance ?? "-"} m</strong>{" "}
+                  <strong className="text-[#0f2a33]">{distance ?? "-"} m</strong>{" "}
                   <span className="text-slate-400">
                     (maks. {site?.radiusMeters ?? 150} m)
                   </span>
                 </div>
                 {isInsideRadius ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2]">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     Dalam Radius
+                  </span>
+                ) : allowOutside ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                    Absen Dinas Luar
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800">
@@ -358,6 +594,44 @@ export default function MobileAbsenPage() {
                     Di Luar Radius
                   </span>
                 )}
+              </div>
+            )}
+
+            {coords && (
+              <div className="glass-tile rounded-2xl p-2.5 text-[11px] text-[#567079] space-y-0.5">
+                <p className="font-mono text-[#0f2a33] font-semibold">
+                  Titik: {coords.lat.toFixed(6)}, {coords.lng.toFixed(6)}
+                </p>
+                <p className="leading-snug">
+                  {addressLoading
+                    ? "Mendeteksi alamat lengkap..."
+                    : resolvedAddress ||
+                      (isInsideRadius && site?.address
+                        ? `${site.name}, ${site.address}`
+                        : "Alamat akan ditempel pada foto sesuai titik GPS.")}
+                </p>
+              </div>
+            )}
+
+            {allowOutside && (
+              <div className="pt-1">
+                <label className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50/80 border border-amber-200/80 px-3.5 py-2.5 cursor-pointer">
+                  <div className="text-[11px] text-amber-900">
+                    <p className="font-bold">Mode Absen Dinas (Driver)</p>
+                    <p className="text-amber-800/85">
+                      {!isInsideRadius && distance !== null
+                        ? "Di luar area BBPOM — wajib isi keterangan dinas."
+                        : "Aktifkan jika sedang tugas dinas luar."}
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={dinasMode}
+                    disabled={!isInsideRadius && distance !== null}
+                    onChange={(e) => setIsDinasLuar(e.target.checked)}
+                    className="w-4 h-4 accent-[#0a5e70]"
+                  />
+                </label>
               </div>
             )}
 
@@ -369,17 +643,17 @@ export default function MobileAbsenPage() {
           </div>
 
           {/* Kartu Kamera Selfie */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div className="glass-card rounded-3xl p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                <Camera className="w-4 h-4 text-teal-600" />
+              <span className="text-xs font-bold text-[#0f2a33] flex items-center gap-1.5">
+                <Camera className="w-4 h-4 text-[#008fa6]" />
                 Foto Selfie Kehadiran
               </span>
               {photoDataUrl && (
                 <button
                   type="button"
                   onClick={handleRetake}
-                  className="text-xs font-semibold text-teal-700 flex items-center gap-1"
+                  className="text-xs font-semibold text-[#007c92] flex items-center gap-1"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   Foto Ulang
@@ -387,7 +661,7 @@ export default function MobileAbsenPage() {
               )}
             </div>
 
-            <div className="relative w-full aspect-[3/4] max-h-[340px] rounded-2xl overflow-hidden bg-slate-900 flex items-center justify-center">
+            <div className="relative w-full aspect-[3/4] max-h-[340px] rounded-2xl overflow-hidden bg-[#0b2830] flex items-center justify-center">
               {photoDataUrl ? (
                 <img
                   src={photoDataUrl}
@@ -408,7 +682,7 @@ export default function MobileAbsenPage() {
                   {!cameraActive && (
                     <div className="p-5 text-center text-xs text-slate-300 space-y-3">
                       <p>{cameraError || "Menyalakan kamera depan..."}</p>
-                      <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 text-white font-semibold cursor-pointer">
+                      <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#0a5e70] text-white font-semibold cursor-pointer">
                         <Upload className="w-4 h-4" />
                         Ambil / Unggah Foto Selfie
                         <input
@@ -430,7 +704,7 @@ export default function MobileAbsenPage() {
               <button
                 type="button"
                 onClick={captureSelfie}
-                className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-2 transition"
+                className="w-full py-3 rounded-full bg-[#0a5e70] hover:bg-[#074857] text-white text-sm font-bold flex items-center justify-center gap-2 transition"
               >
                 <Camera className="w-4 h-4" />
                 Ambil Foto Selfie
@@ -438,17 +712,34 @@ export default function MobileAbsenPage() {
             )}
           </div>
 
-          {/* Catatan Opsional */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Catatan (Opsional)
-            </label>
+          {/* Catatan / Keterangan Dinas */}
+          <div className="glass-card rounded-3xl p-4">
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-bold text-[#0f2a33]">
+                {dinasMode
+                  ? "Keterangan Dinas Luar"
+                  : "Catatan (Opsional)"}
+              </label>
+              {dinasMode && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                  Wajib diisi
+                </span>
+              )}
+            </div>
             <textarea
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Contoh: Dinas pagi di lobby utama / serah terima shift..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
+              placeholder={
+                dinasMode
+                  ? "Contoh: Mengantar sampel / dinas luar kota / antar pimpinan..."
+                  : "Contoh: Dinas pagi di lobby utama / serah terima shift..."
+              }
+              className={`w-full rounded-2xl border bg-white/60 p-3 text-xs text-[#0f2a33] focus:outline-none focus:ring-2 focus:bg-white ${
+                notesMissing
+                  ? "border-amber-300 focus:ring-amber-400/25 focus:border-amber-500"
+                  : "border-white/80 focus:ring-[#008fa6]/20 focus:border-[#008fa6]"
+              }`}
             />
           </div>
 
@@ -456,7 +747,7 @@ export default function MobileAbsenPage() {
             <div
               className={`rounded-2xl p-3.5 text-xs font-semibold border ${
                 submitResult.ok
-                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  ? "bg-[#e6f7fa] border-[#bfeaf2] text-[#007c92]"
                   : "bg-rose-50 border-rose-200 text-rose-700"
               }`}
             >
@@ -468,13 +759,17 @@ export default function MobileAbsenPage() {
           <button
             type="button"
             disabled={
-              submitting || !coords || !photoDataUrl || radiusBlocked
+              submitting ||
+              !coords ||
+              !photoDataUrl ||
+              radiusBlocked ||
+              notesMissing
             }
             onClick={handleSubmit}
-            className={`w-full py-4 rounded-2xl text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition disabled:opacity-50 ${
+            className={`w-full py-4 rounded-full text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition disabled:opacity-50 ${
               isCheckOut
                 ? "bg-amber-600 hover:bg-amber-700 shadow-amber-600/25"
-                : "bg-teal-600 hover:bg-teal-700 shadow-teal-600/25"
+                : "bg-gradient-to-r from-[#006b7f] via-[#009cb3] to-[#1abbd0] hover:from-[#005868] hover:to-[#008fa6] shadow-[#007c92]/25"
             }`}
           >
             <Send className="w-4 h-4" />

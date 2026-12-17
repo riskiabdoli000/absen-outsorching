@@ -21,7 +21,9 @@ export async function POST(request: Request) {
     const latitude = Number(body.latitude);
     const longitude = Number(body.longitude);
     const photoDataUrl = String(body.photoDataUrl ?? "");
-    const notes = body.notes ? String(body.notes).trim() : null;
+    const rawNotes = body.notes ? String(body.notes).trim() : "";
+    const isDinasLuar = Boolean(body.isDinasLuar);
+    const requestedShiftId = body.shiftId ? Number(body.shiftId) : null;
 
     if (type !== "CHECK_IN" && type !== "CHECK_OUT") {
       return NextResponse.json(
@@ -88,6 +90,23 @@ export async function POST(request: Request) {
       );
     }
 
+    const isDinasActive = allowOutside && (isOutside || isDinasLuar);
+    if (isDinasActive && !rawNotes) {
+      return NextResponse.json(
+        {
+          error:
+            "Absen dinas di luar lokasi BBPOM wajib mengisi keterangan tugas/tujuan.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const notes = rawNotes
+      ? isDinasActive && !rawNotes.toLowerCase().startsWith("[dinas]")
+        ? `[Dinas] ${rawNotes}`
+        : rawNotes
+      : null;
+
     const now = new Date();
     const todayDate = getTodayDateOnly(now);
     const yesterdayDate = getYesterdayDateOnly(now);
@@ -121,17 +140,36 @@ export async function POST(request: Request) {
         );
       }
 
+      // Untuk Security (rolling shift), gunakan shift pilihan saat check-in jika valid
+      const isSecurity = (user.position?.name ?? "")
+        .toLowerCase()
+        .includes("security");
+      let activeShift = user.shift;
+
+      if (isSecurity && requestedShiftId) {
+        const chosenShift = await prisma.shift.findUnique({
+          where: { id: requestedShiftId },
+        });
+        if (!chosenShift || !chosenShift.name.toLowerCase().includes("security")) {
+          return NextResponse.json(
+            { error: "Pilihan shift Security tidak valid." },
+            { status: 400 }
+          );
+        }
+        activeShift = chosenShift;
+      }
+
       const photoPath = await saveBase64Image(
         photoDataUrl,
         "attendances",
         `in-${user.nik}`
       );
 
-      const late = user.shift
+      const late = activeShift
         ? isCheckInLate(
             now,
-            user.shift.startTime,
-            user.shift.lateToleranceMinutes
+            activeShift.startTime,
+            activeShift.lateToleranceMinutes
           )
         : false;
 
@@ -139,13 +177,13 @@ export async function POST(request: Request) {
         data: {
           userId: user.id,
           siteId: user.site.id,
-          shiftId: user.shift?.id ?? null,
+          shiftId: activeShift?.id ?? null,
           date: todayDate,
           checkInTime: now,
           checkInLat: latitude,
           checkInLng: longitude,
           checkInDistance: distanceMeters,
-          isOutsideRadius: isOutside,
+          isOutsideRadius: isOutside || isDinasActive,
           checkInPhoto: photoPath,
           status: late ? "TERLAMBAT" : "HADIR",
           notes,
@@ -171,7 +209,7 @@ export async function POST(request: Request) {
         },
       });
 
-      if ((!target || !target.checkInTime) && user.shift?.isOvernight) {
+      if (!target || !target.checkInTime) {
         const yesterdayRecord = await prisma.attendance.findUnique({
           where: {
             userId_date: {
@@ -179,9 +217,11 @@ export async function POST(request: Request) {
               date: yesterdayDate,
             },
           },
+          include: { shift: true },
         });
         if (
           yesterdayRecord &&
+          yesterdayRecord.shift?.isOvernight &&
           yesterdayRecord.checkInTime &&
           !yesterdayRecord.checkOutTime
         ) {
@@ -222,7 +262,7 @@ export async function POST(request: Request) {
           checkOutLat: latitude,
           checkOutLng: longitude,
           checkOutDistance: distanceMeters,
-          isOutsideRadius: target.isOutsideRadius || isOutside,
+          isOutsideRadius: target.isOutsideRadius || isOutside || isDinasActive,
           checkOutPhoto: photoPath,
           notes: mergedNotes,
         },

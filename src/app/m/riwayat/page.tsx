@@ -255,10 +255,10 @@ export default function MobileHistoryPage() {
       {/* Header Atas ala Referensi */}
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">
+          <h1 className="text-xl font-extrabold text-[#0f2a33] tracking-tight">
             {selectedShortHeader}
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-[#567079] mt-0.5">
             Riwayat Kehadiran &bull; {MONTH_NAMES[monthIdx]} {year}
           </p>
         </div>
@@ -269,7 +269,7 @@ export default function MobileHistoryPage() {
             value={year}
             onChange={(e) => handleYearChange(Number(e.target.value))}
             aria-label="Pilih tahun"
-            className="appearance-none rounded-2xl bg-white border border-slate-200/80 shadow-xs pl-3.5 pr-8 py-2 text-xs font-bold text-slate-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            className="appearance-none rounded-2xl glass-card pl-3.5 pr-8 py-2 text-xs font-bold text-[#0f2a33] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#008fa6]/20"
           >
             {yearOptions.map((y) => (
               <option key={y} value={y}>
@@ -277,23 +277,23 @@ export default function MobileHistoryPage() {
               </option>
             ))}
           </select>
-          <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="w-3.5 h-3.5 text-[#008fa6] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
       </div>
 
       {/* Navigasi Periode Bulan */}
-      <div className="flex items-center justify-between gap-2 bg-white rounded-2xl border border-slate-200/80 px-3 py-2 shadow-xs">
+      <div className="flex items-center justify-between gap-2 glass-card rounded-2xl px-3 py-2">
         <button
           type="button"
           onClick={() => stepMonth(-1)}
           aria-label="Bulan sebelumnya"
-          className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-700 transition"
+          className="w-8 h-8 rounded-xl bg-white/60 hover:bg-white flex items-center justify-center text-[#0f2a33] transition"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
 
-        <label className="relative inline-flex items-center gap-2 px-3 py-1 rounded-xl hover:bg-slate-50 cursor-pointer text-xs font-bold text-slate-800">
-          <CalendarIcon className="w-3.5 h-3.5 text-indigo-600" />
+        <label className="relative inline-flex items-center gap-2 px-3 py-1 rounded-xl hover:bg-white/60 cursor-pointer text-xs font-bold text-[#0f2a33]">
+          <CalendarIcon className="w-3.5 h-3.5 text-[#008fa6]" />
           <span>
             {MONTH_NAMES[monthIdx]} {year}
           </span>
@@ -310,14 +310,14 @@ export default function MobileHistoryPage() {
           type="button"
           onClick={() => stepMonth(1)}
           aria-label="Bulan berikutnya"
-          className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-700 transition"
+          className="w-8 h-8 rounded-xl bg-white/60 hover:bg-white flex items-center justify-center text-[#0f2a33] transition"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Kartu Kalender Frosted Ala Referensi */}
-      <div className="rounded-[1.75rem] bg-gradient-to-br from-white via-slate-50/90 to-indigo-50/40 border border-slate-200/80 shadow-sm p-4">
+      {/* Kartu Kalender Frosted Glass */}
+      <div className="rounded-[1.75rem] glass-card p-4">
         {/* Header Nama Hari */}
         <div className="grid grid-cols-7 mb-2">
           {DAY_LABELS.map((day, idx) => (
@@ -366,12 +366,12 @@ export default function MobileHistoryPage() {
                     !cell.inCurrentMonth
                       ? "text-slate-300 cursor-default"
                       : isSelected
-                        ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold"
+                        ? "bg-[#0a5e70] text-white shadow-md shadow-[#0a5e70]/30 font-bold"
                         : isToday
-                          ? "bg-indigo-50 text-indigo-700 font-bold ring-1 ring-indigo-200"
+                          ? "bg-[#e6f7fa] text-[#007c92] font-bold ring-1 ring-[#a5e3ee]"
                           : holiday && !rec
                             ? "text-rose-500 font-semibold hover:bg-rose-50/70"
-                            : "text-slate-800 font-medium hover:bg-white/80"
+                            : "text-[#0f2a33] font-medium hover:bg-white/80"
                   }`}
                 >
                   <span className="text-sm leading-none">{cell.dayNumber}</span>
@@ -419,40 +419,40 @@ export default function MobileHistoryPage() {
 
       {/* Ringkasan Angka Bulan Ini */}
       <div className="grid grid-cols-4 gap-2">
-        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
-          <p className="text-lg font-extrabold text-emerald-600">
+        <div className="glass-card rounded-2xl p-2.5 text-center">
+          <p className="text-lg font-extrabold text-[#008fa6]">
             {summary.masuk}
           </p>
-          <p className="text-[10px] font-semibold text-slate-500">Masuk</p>
+          <p className="text-[10px] font-semibold text-[#567079]">Masuk</p>
         </div>
-        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
+        <div className="glass-card rounded-2xl p-2.5 text-center">
           <p className="text-lg font-extrabold text-sky-600">
             {summary.izinSakit}
           </p>
-          <p className="text-[10px] font-semibold text-slate-500">Izin/Sakit</p>
+          <p className="text-[10px] font-semibold text-[#567079]">Izin/Sakit</p>
         </div>
-        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
+        <div className="glass-card rounded-2xl p-2.5 text-center">
           <p className="text-lg font-extrabold text-indigo-600">
             {summary.cuti}
           </p>
-          <p className="text-[10px] font-semibold text-slate-500">Cuti</p>
+          <p className="text-[10px] font-semibold text-[#567079]">Cuti</p>
         </div>
-        <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
+        <div className="glass-card rounded-2xl p-2.5 text-center">
           <p className="text-lg font-extrabold text-rose-500">
             {summary.libur}
           </p>
-          <p className="text-[10px] font-semibold text-slate-500">Libur</p>
+          <p className="text-[10px] font-semibold text-[#567079]">Libur</p>
         </div>
       </div>
 
       {/* Kartu Detail Tanggal Terpilih */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 space-y-3">
+      <div className="glass-card rounded-3xl p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+            <p className="text-[11px] font-semibold text-[#567079] uppercase tracking-wider">
               Detail Tanggal
             </p>
-            <h2 className="text-sm font-bold text-slate-900 capitalize mt-0.5">
+            <h2 className="text-sm font-bold text-[#0f2a33] capitalize mt-0.5">
               {selectedFullLabel}
             </h2>
           </div>

@@ -28,6 +28,7 @@ interface AttendanceRow {
   checkOutLng: number | null;
   checkInDistance: number | null;
   checkOutDistance: number | null;
+  isOutsideRadius: boolean;
   checkInPhoto: string | null;
   checkOutPhoto: string | null;
   status: string;
@@ -341,7 +342,14 @@ export default function AdminAbsensiPage() {
                       {formatTimeWib(r.checkOutTime)}
                     </td>
                     <td className="px-3 py-3 text-center text-slate-600">
-                      {r.checkInDistance !== null ? `${r.checkInDistance} m` : "-"}
+                      <span>
+                        {r.checkInDistance !== null ? `${r.checkInDistance} m` : "-"}
+                      </span>
+                      {r.isOutsideRadius && (
+                        <span className="block mt-0.5 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">
+                          Dinas / Luar Area
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-3 text-center">
                       <span

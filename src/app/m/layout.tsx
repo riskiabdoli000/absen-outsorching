@@ -61,9 +61,44 @@ export default function MobileLayout({
         : "";
 
   return (
-    <div className="min-h-screen bg-slate-200/70 flex justify-center">
-      <div className="w-full max-w-[430px] min-h-screen bg-slate-50 shadow-2xl flex flex-col relative pb-28 overflow-x-hidden">
-        <main key={pathname} className={`flex-1 ${slideClass}`}>
+    <div className="min-h-screen bg-[#dff2f7] flex justify-center">
+      <div className="w-full max-w-[430px] min-h-screen bg-[#f3fafc] shadow-2xl flex flex-col relative pb-28 overflow-x-hidden">
+        {/* Ultra-Soft Ambient Radial Mist Background (Cyan-Teal) */}
+        <div
+          aria-hidden="true"
+          className="fixed inset-y-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] overflow-hidden pointer-events-none z-0"
+        >
+          <div
+            className="absolute -top-24 -left-24 w-[380px] h-[380px]"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(6, 182, 212, 0.25) 0%, rgba(6, 182, 212, 0.07) 45%, transparent 72%)",
+            }}
+          />
+          <div
+            className="absolute top-12 -right-28 w-[400px] h-[400px]"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(34, 211, 238, 0.24) 0%, rgba(0, 156, 179, 0.07) 45%, transparent 72%)",
+            }}
+          />
+          <div
+            className="absolute top-[38%] -left-24 w-[360px] h-[360px]"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(56, 189, 248, 0.18) 0%, rgba(165, 243, 252, 0.1) 45%, transparent 72%)",
+            }}
+          />
+          <div
+            className="absolute bottom-8 -right-20 w-[380px] h-[380px]"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(0, 156, 179, 0.24) 0%, rgba(34, 211, 238, 0.08) 45%, transparent 72%)",
+            }}
+          />
+        </div>
+
+        <main key={pathname} className={`relative z-10 flex-1 ${slideClass}`}>
           {children}
         </main>
 
@@ -83,7 +118,7 @@ export default function MobileLayout({
             >
               <path
                 d="M0,24 Q0,0 24,0 L134,0 C156,0 162,40 200,40 C238,40 244,0 266,0 L376,0 Q400,0 400,24 L400,44 Q400,68 376,68 L24,68 Q0,68 0,44 Z"
-                fill="#10201a"
+                fill="#0b2830"
               />
             </svg>
 
@@ -92,8 +127,8 @@ export default function MobileLayout({
               href="/m/absen"
               aria-label="Absen"
               title="Absen Masuk / Pulang"
-              className={`absolute left-1/2 -translate-x-1/2 -top-6 w-14 h-14 rounded-full flex items-center justify-center bg-gradient-to-br from-emerald-400 via-emerald-600 to-teal-800 text-white shadow-[0_8px_22px_rgba(16,185,129,0.45)] transition-all duration-200 active:scale-95 ${
-                absenActive ? "ring-4 ring-emerald-300/50 scale-105" : "hover:scale-105"
+              className={`absolute left-1/2 -translate-x-1/2 -top-6 w-14 h-14 rounded-full flex items-center justify-center bg-gradient-to-br from-[#2ad1e3] via-[#009cb3] to-[#006b7d] text-white shadow-[0_8px_22px_rgba(0,156,179,0.45)] transition-all duration-200 active:scale-95 ${
+                absenActive ? "ring-4 ring-cyan-300/60 scale-105" : "hover:scale-105"
               }`}
             >
               <Camera className="w-6 h-6" strokeWidth={2} />
@@ -118,14 +153,14 @@ export default function MobileLayout({
                     <Icon
                       className={`w-6 h-6 transition-colors ${
                         active
-                          ? "text-emerald-400"
+                          ? "text-[#22d3ee]"
                           : "text-slate-300/80 hover:text-white"
                       }`}
                       strokeWidth={1.9}
                     />
                     <span
                       className={`mt-1 w-1 h-1 rounded-full transition-opacity ${
-                        active ? "bg-emerald-400 opacity-100" : "opacity-0"
+                        active ? "bg-[#22d3ee] opacity-100" : "opacity-0"
                       }`}
                     />
                   </Link>

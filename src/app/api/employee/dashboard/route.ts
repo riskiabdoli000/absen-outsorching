@@ -69,8 +69,8 @@ export async function GET() {
     include: { site: true, shift: true },
   });
 
-  // Jika belum ada absen hari ini & karyawan punya shift malam (overnight), cek apakah shift kemarin belum di-check-out
-  if (!activeAttendance && user.shift?.isOvernight) {
+  // Jika belum ada absen hari ini, cek apakah ada shift malam (overnight) dari kemarin yang belum di-check-out
+  if (!activeAttendance) {
     const yesterdayAttendance = await prisma.attendance.findUnique({
       where: {
         userId_date: {
@@ -83,6 +83,7 @@ export async function GET() {
 
     if (
       yesterdayAttendance &&
+      yesterdayAttendance.shift?.isOvernight &&
       yesterdayAttendance.checkInTime &&
       !yesterdayAttendance.checkOutTime &&
       (yesterdayAttendance.status === "HADIR" ||
@@ -91,6 +92,23 @@ export async function GET() {
       activeAttendance = yesterdayAttendance;
     }
   }
+
+  // Untuk petugas Security yang rolling shift, sediakan pilihan Shift Pagi & Malam
+  const isSecurity = (user.position?.name ?? "").toLowerCase().includes("security");
+  const availableShifts = isSecurity
+    ? await prisma.shift.findMany({
+        where: { name: { contains: "Security" } },
+        select: {
+          id: true,
+          name: true,
+          startTime: true,
+          endTime: true,
+          isOvernight: true,
+          lateToleranceMinutes: true,
+        },
+        orderBy: { startTime: "asc" },
+      })
+    : [];
 
   // Ringkasan bulan berjalan (WIB)
   const wibStr = getWibDateString(now);
@@ -186,6 +204,7 @@ export async function GET() {
 
   return NextResponse.json({
     user,
+    availableShifts,
     todayDate: wibStr,
     activeAttendance,
     monthlySummary: {

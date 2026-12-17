@@ -26,22 +26,41 @@ async function main() {
     });
   }
 
-  // 2. Seed Positions (semua wajib di lokasi site)
+  // 2. Seed Positions (Driver diizinkan absen dinas luar dengan keterangan wajib)
   const positionNames = [
-    { name: "Front Office", description: "Petugas layanan depan / resepsionis" },
-    { name: "Cleaning Service", description: "Petugas kebersihan area gedung" },
-    { name: "Driver", description: "Pengemudi operasional kantor" },
-    { name: "Security", description: "Petugas keamanan gedung (Shift Pagi & Malam)" },
+    {
+      name: "Front Office",
+      allowOutsideRadius: false,
+      description: "Petugas layanan depan / resepsionis",
+    },
+    {
+      name: "Cleaning Service",
+      allowOutsideRadius: false,
+      description: "Petugas kebersihan area gedung",
+    },
+    {
+      name: "Driver",
+      allowOutsideRadius: true,
+      description: "Pengemudi operasional kantor (diizinkan absen dinas luar)",
+    },
+    {
+      name: "Security",
+      allowOutsideRadius: false,
+      description: "Petugas keamanan gedung (Shift Pagi & Malam)",
+    },
   ];
 
   const positionsMap: Record<string, number> = {};
   for (const pos of positionNames) {
     const record = await prisma.position.upsert({
       where: { name: pos.name },
-      update: { description: pos.description, allowOutsideRadius: false },
+      update: {
+        description: pos.description,
+        allowOutsideRadius: pos.allowOutsideRadius,
+      },
       create: {
         name: pos.name,
-        allowOutsideRadius: false,
+        allowOutsideRadius: pos.allowOutsideRadius,
         description: pos.description,
       },
     });

@@ -30,7 +30,7 @@ interface LeaveItem {
 const LEAVE_TYPE_STYLE: Record<string, string> = {
   IZIN: "bg-sky-50 text-sky-800 border-sky-200",
   SAKIT: "bg-orange-50 text-orange-800 border-orange-200",
-  CUTI: "bg-teal-50 text-teal-800 border-teal-200",
+  CUTI: "bg-[#e6f7fa] text-[#007c92] border-[#bfeaf2]",
 };
 
 const LEAVE_STATUS_CONFIG: Record<
@@ -151,26 +151,27 @@ export default function MobileLeavesPage() {
 
   return (
     <div className="px-4 pt-5 pb-4 space-y-4">
-      {/* Header Gradient Serasi dengan Beranda */}
-      <div className="relative rounded-[1.75rem] bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 text-white p-5 overflow-hidden shadow-xl shadow-teal-900/15 space-y-4">
-        <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-emerald-400/15 blur-2xl pointer-events-none" />
+      {/* Header Gradient Serasi dengan Desain Cyan-Teal */}
+      <div className="relative rounded-[1.75rem] bg-gradient-to-br from-[#006b7f]/95 via-[#009cb3]/92 to-[#20c5d8]/92 backdrop-blur-xl border border-white/30 text-white p-5 overflow-hidden shadow-[0_16px_40px_rgba(0,118,138,0.24)] space-y-4">
+        <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-[#67e8f9]/25 blur-2xl pointer-events-none" />
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent pointer-events-none" />
 
         <div className="relative z-10 flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold text-teal-100/80 uppercase tracking-wider">
+            <p className="text-[11px] font-semibold text-cyan-100/85 uppercase tracking-wider">
               Layanan Karyawan
             </p>
             <h1 className="text-xl font-extrabold tracking-tight mt-0.5">
               Izin, Sakit &amp; Cuti
             </h1>
-            <p className="text-xs text-teal-100/85 mt-0.5">
+            <p className="text-xs text-cyan-50/90 mt-0.5">
               Ajukan ketidakhadiran &amp; pantau status persetujuan
             </p>
           </div>
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
-            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-white hover:bg-slate-100 active:scale-[0.98] text-slate-900 text-xs font-bold shadow-md transition"
+            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-white/95 hover:bg-white active:scale-[0.98] text-[#006b7f] text-xs font-bold shadow-md transition"
           >
             {showForm ? (
               <>
@@ -179,7 +180,7 @@ export default function MobileLeavesPage() {
               </>
             ) : (
               <>
-                <FilePlus2 className="w-3.5 h-3.5 text-teal-700" />
+                <FilePlus2 className="w-3.5 h-3.5 text-[#008fa6]" />
                 Ajukan
               </>
             )}
@@ -188,23 +189,23 @@ export default function MobileLeavesPage() {
 
         {/* Ringkasan Status Pengajuan */}
         <div className="relative z-10 grid grid-cols-3 gap-2">
-          <div className="rounded-2xl bg-white/10 backdrop-blur-xs border border-white/10 px-3 py-2 text-center">
-            <p className="text-base font-extrabold text-amber-300">
+          <div className="rounded-2xl bg-white/15 backdrop-blur-xs border border-white/15 px-3 py-2 text-center">
+            <p className="text-base font-extrabold text-amber-200">
               {counts.pending}
             </p>
-            <p className="text-[10px] text-teal-100/90 font-medium">Menunggu</p>
+            <p className="text-[10px] text-cyan-50/90 font-medium">Menunggu</p>
           </div>
-          <div className="rounded-2xl bg-white/10 backdrop-blur-xs border border-white/10 px-3 py-2 text-center">
-            <p className="text-base font-extrabold text-emerald-300">
+          <div className="rounded-2xl bg-white/15 backdrop-blur-xs border border-white/15 px-3 py-2 text-center">
+            <p className="text-base font-extrabold text-emerald-200">
               {counts.approved}
             </p>
-            <p className="text-[10px] text-teal-100/90 font-medium">Disetujui</p>
+            <p className="text-[10px] text-cyan-50/90 font-medium">Disetujui</p>
           </div>
-          <div className="rounded-2xl bg-white/10 backdrop-blur-xs border border-white/10 px-3 py-2 text-center">
-            <p className="text-base font-extrabold text-rose-300">
+          <div className="rounded-2xl bg-white/15 backdrop-blur-xs border border-white/15 px-3 py-2 text-center">
+            <p className="text-base font-extrabold text-rose-200">
               {counts.rejected}
             </p>
-            <p className="text-[10px] text-teal-100/90 font-medium">Ditolak</p>
+            <p className="text-[10px] text-cyan-50/90 font-medium">Ditolak</p>
           </div>
         </div>
       </div>
@@ -224,16 +225,18 @@ export default function MobileLeavesPage() {
       {/* Collapsible Smooth Form Pengajuan */}
       <div
         className={`grid transition-all duration-300 ease-out ${
-          showForm ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+          showForm
+            ? "grid-rows-[1fr] opacity-100"
+            : "grid-rows-[0fr] opacity-0 !mt-0"
         }`}
       >
         <div className="overflow-hidden">
           <form
             onSubmit={handleSubmit}
-            className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs space-y-4"
+            className="glass-card rounded-3xl p-4 space-y-4"
           >
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-2">
+              <label className="block text-xs font-bold text-[#0f2a33] mb-2">
                 Jenis Pengajuan
               </label>
               <div className="grid grid-cols-3 gap-2">
@@ -245,8 +248,8 @@ export default function MobileLeavesPage() {
                     tabIndex={showForm ? 0 : -1}
                     className={`py-2.5 rounded-xl text-xs font-bold border transition ${
                       type === item
-                        ? "bg-gradient-to-r from-teal-700 to-teal-800 text-white border-teal-700 shadow-sm"
-                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                        ? "bg-[#0a5e70] text-white border-[#0a5e70] shadow-sm"
+                        : "bg-white/60 text-[#567079] border-white/80 hover:bg-white"
                     }`}
                   >
                     {item}
@@ -257,7 +260,7 @@ export default function MobileLeavesPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-xs font-bold text-[#0f2a33] mb-1.5">
                   Tanggal Mulai
                 </label>
                 <input
@@ -266,11 +269,11 @@ export default function MobileLeavesPage() {
                   onChange={(e) => setStartDate(e.target.value)}
                   required
                   tabIndex={showForm ? 0 : -1}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:bg-white transition"
+                  className="w-full rounded-xl border border-white/80 bg-white/60 px-3 py-2.5 text-xs text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/20 focus:border-[#008fa6] focus:bg-white transition"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-xs font-bold text-[#0f2a33] mb-1.5">
                   Tanggal Selesai
                 </label>
                 <input
@@ -279,13 +282,13 @@ export default function MobileLeavesPage() {
                   onChange={(e) => setEndDate(e.target.value)}
                   required
                   tabIndex={showForm ? 0 : -1}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:bg-white transition"
+                  className="w-full rounded-xl border border-white/80 bg-white/60 px-3 py-2.5 text-xs text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/20 focus:border-[#008fa6] focus:bg-white transition"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              <label className="block text-xs font-bold text-[#0f2a33] mb-1.5">
                 Alasan / Keterangan
               </label>
               <textarea
@@ -295,17 +298,17 @@ export default function MobileLeavesPage() {
                 required
                 tabIndex={showForm ? 0 : -1}
                 placeholder="Tuliskan alasan ketidakhadiran secara jelas..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:bg-white transition"
+                className="w-full rounded-xl border border-white/80 bg-white/60 p-3 text-xs text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/20 focus:border-[#008fa6] focus:bg-white transition"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              <label className="block text-xs font-bold text-[#0f2a33] mb-1.5">
                 Lampiran Bukti / Surat Dokter (Opsional)
               </label>
-              <label className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/80 hover:border-teal-500 px-3.5 py-3 cursor-pointer transition">
-                <span className="flex items-center gap-2 text-xs text-slate-600 truncate">
-                  <Upload className="w-4 h-4 text-teal-600 shrink-0" />
+              <label className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-[#9edbe6] bg-white/60 hover:border-[#008fa6] px-3.5 py-3 cursor-pointer transition">
+                <span className="flex items-center gap-2 text-xs text-[#567079] truncate">
+                  <Upload className="w-4 h-4 text-[#008fa6] shrink-0" />
                   <span className="truncate">
                     {file ? file.name : "Pilih foto atau file PDF (maks. 5 MB)"}
                   </span>
@@ -336,7 +339,7 @@ export default function MobileLeavesPage() {
               type="submit"
               disabled={submitting}
               tabIndex={showForm ? 0 : -1}
-              className="w-full py-3.5 rounded-full bg-gradient-to-r from-teal-700 to-emerald-700 hover:from-teal-800 hover:to-emerald-800 active:scale-[0.99] text-white text-xs font-bold shadow-lg shadow-teal-900/15 flex items-center justify-center gap-2 transition disabled:opacity-60"
+              className="w-full py-3.5 rounded-full bg-[#0a5e70] hover:bg-[#074857] active:scale-[0.99] text-white text-xs font-bold shadow-lg shadow-[#0a5e70]/20 flex items-center justify-center gap-2 transition disabled:opacity-60"
             >
               <Send className="w-4 h-4" />
               {submitting ? "Mengirim..." : "Kirim Pengajuan"}
@@ -345,8 +348,8 @@ export default function MobileLeavesPage() {
         </div>
       </div>
 
-      {/* Filter Status Pengajuan */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      {/* Filter Status Pengajuan (Segmented Glass Bar) */}
+      <div className="grid grid-cols-4 gap-1 glass-card p-1 rounded-full">
         {(
           [
             { key: "ALL", label: "Semua" },
@@ -359,10 +362,10 @@ export default function MobileLeavesPage() {
             key={tab.key}
             type="button"
             onClick={() => setFilterStatus(tab.key)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition ${
+            className={`py-2 rounded-full text-xs font-bold text-center transition ${
               filterStatus === tab.key
-                ? "bg-teal-700 text-white border-teal-700 shadow-xs"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                ? "bg-[#0a5e70] text-white shadow-sm"
+                : "text-[#567079] hover:text-[#0f2a33] hover:bg-white/60"
             }`}
           >
             {tab.label}
@@ -377,7 +380,7 @@ export default function MobileLeavesPage() {
           <div className="h-28 rounded-2xl bg-slate-200" />
         </div>
       ) : filteredLeaves.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-xs text-slate-500 shadow-xs">
+        <div className="glass-card rounded-3xl p-8 text-center text-xs text-slate-500">
           <FileText className="w-9 h-9 text-slate-300 mx-auto mb-2" />
           <p className="font-semibold text-slate-700">
             {filterStatus === "ALL"
@@ -398,7 +401,7 @@ export default function MobileLeavesPage() {
             return (
               <div
                 key={lv.id}
-                className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs space-y-2.5"
+                className="glass-card rounded-3xl p-4 space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -422,8 +425,8 @@ export default function MobileLeavesPage() {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                  <CalendarRange className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[#0f2a33]">
+                  <CalendarRange className="w-3.5 h-3.5 text-[#008fa6] shrink-0" />
                   <span>
                     {formatDateId(lv.startDate)}
                     {lv.startDate.slice(0, 10) !== lv.endDate.slice(0, 10) &&
@@ -440,7 +443,7 @@ export default function MobileLeavesPage() {
                     href={lv.attachmentUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-[11px] font-bold text-teal-800 transition"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#e6f7fa] hover:bg-[#d2f1f7] text-[11px] font-bold text-[#007c92] transition"
                   >
                     <Paperclip className="w-3.5 h-3.5" />
                     Lihat Lampiran Bukti

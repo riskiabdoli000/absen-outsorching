@@ -289,7 +289,9 @@ export default function AdminKaryawanPage() {
                         {u.site?.name ?? "-"}
                       </p>
                       <p className="text-[11px] text-slate-500">
-                        {u.shift?.name ?? "-"}
+                        {(u.position?.name || "").toLowerCase().includes("security")
+                          ? "Rolling Shift (Pagi / Malam)"
+                          : (u.shift?.name ?? "-")}
                       </p>
                     </td>
                     <td className="px-3 py-3 text-center">
