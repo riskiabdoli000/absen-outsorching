@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Edit2, KeyRound, Plus, Search, Trash2, X } from "lucide-react";
+import { CheckCircle2, Edit2, KeyRound, Plus, Search, Trash2, X } from "lucide-react";
 
 interface EmployeeRow {
   id: number;
@@ -54,6 +54,17 @@ export default function AdminKaryawanPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Reset password confirmation modal state
+  const [resetTarget, setResetTarget] = useState<EmployeeRow | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const [resetSuccess, setResetSuccess] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+
+  // Delete confirmation modal state
+  const [deleteTarget, setDeleteTarget] = useState<EmployeeRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   const loadUsers = useCallback(async () => {
     setLoading(true);
     try {
@@ -84,6 +95,24 @@ export default function AdminKaryawanPage() {
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
+
+  useEffect(() => {
+    if (!resetTarget && !deleteTarget) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      if (resetTarget && !resetting) {
+        setResetTarget(null);
+        setResetSuccess(false);
+        setResetError(null);
+      }
+      if (deleteTarget && !deleting) {
+        setDeleteTarget(null);
+        setDeleteError(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [resetTarget, resetting, deleteTarget, deleting]);
 
   function openCreate() {
     setEditing(null);
@@ -166,20 +195,73 @@ export default function AdminKaryawanPage() {
     }
   }
 
-  async function handleDelete(u: EmployeeRow) {
-    if (!confirm(`Hapus permanen data ${u.name}?`)) return;
-    const res = await fetch(`/api/admin/users/${u.id}`, { method: "DELETE" });
-    if (res.ok) loadUsers();
+  function openDeleteModal(u: EmployeeRow) {
+    setDeleteTarget(u);
+    setDeleteError(null);
   }
 
-  async function handleQuickReset(u: EmployeeRow) {
-    if (!confirm(`Reset password ${u.name} menjadi "bbpom123"?`)) return;
-    await fetch(`/api/admin/users/${u.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ resetPassword: "bbpom123" }),
-    });
-    alert(`Password ${u.name} berhasil direset ke "bbpom123".`);
+  function closeDeleteModal() {
+    if (deleting) return;
+    setDeleteTarget(null);
+    setDeleteError(null);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/admin/users/${deleteTarget.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDeleteError(json.error || "Gagal menghapus data karyawan.");
+      } else {
+        setDeleteTarget(null);
+        loadUsers();
+      }
+    } catch {
+      setDeleteError("Terjadi kesalahan jaringan. Silakan coba lagi.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  function openResetModal(u: EmployeeRow) {
+    setResetTarget(u);
+    setResetSuccess(false);
+    setResetError(null);
+  }
+
+  function closeResetModal() {
+    if (resetting) return;
+    setResetTarget(null);
+    setResetSuccess(false);
+    setResetError(null);
+  }
+
+  async function confirmQuickReset() {
+    if (!resetTarget) return;
+    setResetting(true);
+    setResetError(null);
+    try {
+      const res = await fetch(`/api/admin/users/${resetTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resetPassword: "bbpom123" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setResetError(json.error || "Gagal mereset password karyawan.");
+      } else {
+        setResetSuccess(true);
+      }
+    } catch {
+      setResetError("Terjadi kesalahan jaringan. Silakan coba lagi.");
+    } finally {
+      setResetting(false);
+    }
   }
 
   return (
@@ -315,7 +397,7 @@ export default function AdminKaryawanPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleQuickReset(u)}
+                          onClick={() => openResetModal(u)}
                           title="Reset Password ke bbpom123"
                           className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700"
                         >
@@ -323,7 +405,7 @@ export default function AdminKaryawanPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDelete(u)}
+                          onClick={() => openDeleteModal(u)}
                           title="Hapus"
                           className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700"
                         >
@@ -522,6 +604,178 @@ export default function AdminKaryawanPage() {
               {saving ? "Menyimpan..." : "Simpan Data Karyawan"}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Reset Password */}
+      {resetTarget && (
+        <div
+          onClick={closeResetModal}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-password-modal-title"
+          className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[380px] bg-white rounded-3xl p-6 shadow-2xl border border-slate-100 text-center space-y-4"
+          >
+            {resetSuccess ? (
+              <>
+                <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+                  <CheckCircle2 className="w-7 h-7" />
+                </div>
+
+                <div className="space-y-1">
+                  <h2
+                    id="reset-password-modal-title"
+                    className="text-base font-extrabold text-slate-900"
+                  >
+                    Password Berhasil Direset
+                  </h2>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Password akun{" "}
+                    <span className="font-bold text-slate-800">
+                      {resetTarget.name}
+                    </span>{" "}
+                    telah direset ke password default{" "}
+                    <span className="font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
+                      bbpom123
+                    </span>
+                    .
+                  </p>
+                </div>
+
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={closeResetModal}
+                    className="w-full py-3 px-4 rounded-full bg-teal-600 hover:bg-teal-700 active:scale-[0.98] text-white text-xs font-bold shadow-md shadow-teal-600/20 transition"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+                  <KeyRound className="w-6 h-6" />
+                </div>
+
+                <div className="space-y-1.5">
+                  <h2
+                    id="reset-password-modal-title"
+                    className="text-base font-extrabold text-slate-900"
+                  >
+                    Yakin Ingin Reset Password?
+                  </h2>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Apakah Anda benar-benar yakin ingin mereset password untuk{" "}
+                    <span className="font-bold text-slate-800">
+                      {resetTarget.name}
+                    </span>{" "}
+                    <span className="font-mono text-slate-600">
+                      ({resetTarget.nik})
+                    </span>
+                    ? Password akan diubah kembali menjadi{" "}
+                    <span className="font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
+                      bbpom123
+                    </span>
+                    .
+                  </p>
+                </div>
+
+                {resetError && (
+                  <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 font-medium text-left">
+                    {resetError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={resetting}
+                    onClick={closeResetModal}
+                    className="py-3 px-4 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition disabled:opacity-60"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resetting}
+                    onClick={confirmQuickReset}
+                    className="py-3 px-4 rounded-full bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white text-xs font-bold shadow-md shadow-amber-600/20 transition disabled:opacity-60"
+                  >
+                    {resetting ? "Mereset..." : "Ya, Reset"}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Karyawan */}
+      {deleteTarget && (
+        <div
+          onClick={closeDeleteModal}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-employee-modal-title"
+          className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[380px] bg-white rounded-3xl p-6 shadow-2xl border border-slate-100 text-center space-y-4"
+          >
+            <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+
+            <div className="space-y-1.5">
+              <h2
+                id="delete-employee-modal-title"
+                className="text-base font-extrabold text-slate-900"
+              >
+                Yakin Ingin Menghapus Data?
+              </h2>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Apakah Anda benar-benar yakin ingin menghapus data karyawan{" "}
+                <span className="font-bold text-slate-800">
+                  {deleteTarget.name}
+                </span>{" "}
+                <span className="font-mono text-slate-600">
+                  ({deleteTarget.nik})
+                </span>
+                ? Tindakan ini bersifat permanen dan tidak dapat dibatalkan.
+              </p>
+            </div>
+
+            {deleteError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 font-medium text-left">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={closeDeleteModal}
+                className="py-3 px-4 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={confirmDelete}
+                className="py-3 px-4 rounded-full bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white text-xs font-bold shadow-md shadow-rose-600/20 transition disabled:opacity-60"
+              >
+                {deleting ? "Menghapus..." : "Ya, Hapus"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
