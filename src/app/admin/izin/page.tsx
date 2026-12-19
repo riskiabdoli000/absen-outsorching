@@ -26,6 +26,15 @@ export default function AdminIzinPage() {
   const [leaves, setLeaves] = useState<LeaveRow[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Review modal state
+  const [reviewTarget, setReviewTarget] = useState<{
+    leave: LeaveRow;
+    status: "APPROVED" | "REJECTED";
+  } | null>(null);
+  const [reviewNote, setReviewNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+
   const loadLeaves = useCallback(async () => {
     setLoading(true);
     try {
@@ -41,20 +50,59 @@ export default function AdminIzinPage() {
     loadLeaves();
   }, [loadLeaves]);
 
-  async function handleReview(id: number, status: "APPROVED" | "REJECTED") {
-    const note = prompt(
-      status === "APPROVED"
-        ? "Catatan persetujuan (opsional):"
-        : "Alasan penolakan (opsional):"
-    );
-    if (note === null) return;
+  useEffect(() => {
+    if (!reviewTarget) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !submitting) {
+        setReviewTarget(null);
+        setReviewNote("");
+        setReviewError(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [reviewTarget, submitting]);
 
-    const res = await fetch(`/api/admin/leaves/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status, reviewNote: note }),
-    });
-    if (res.ok) loadLeaves();
+  function openReviewModal(leave: LeaveRow, status: "APPROVED" | "REJECTED") {
+    setReviewTarget({ leave, status });
+    setReviewNote("");
+    setReviewError(null);
+  }
+
+  function closeReviewModal() {
+    if (submitting) return;
+    setReviewTarget(null);
+    setReviewNote("");
+    setReviewError(null);
+  }
+
+  async function confirmReview(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reviewTarget) return;
+    setSubmitting(true);
+    setReviewError(null);
+    try {
+      const res = await fetch(`/api/admin/leaves/${reviewTarget.leave.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: reviewTarget.status,
+          reviewNote: reviewNote.trim(),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setReviewError(json.error || "Gagal memproses pengajuan.");
+      } else {
+        setReviewTarget(null);
+        setReviewNote("");
+        loadLeaves();
+      }
+    } catch {
+      setReviewError("Terjadi kesalahan jaringan. Silakan coba lagi.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -162,7 +210,7 @@ export default function AdminIzinPage() {
                         <div className="inline-flex gap-1.5">
                           <button
                             type="button"
-                            onClick={() => handleReview(lv.id, "APPROVED")}
+                            onClick={() => openReviewModal(lv, "APPROVED")}
                             className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1"
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -170,7 +218,7 @@ export default function AdminIzinPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleReview(lv.id, "REJECTED")}
+                            onClick={() => openReviewModal(lv, "REJECTED")}
                             className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold inline-flex items-center gap-1"
                           >
                             <X className="w-3.5 h-3.5" />
@@ -188,6 +236,118 @@ export default function AdminIzinPage() {
           </table>
         </div>
       </div>
+
+      {/* Modal Konfirmasi Persetujuan / Penolakan */}
+      {reviewTarget && (
+        <div
+          onClick={closeReviewModal}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="review-leave-modal-title"
+          className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={confirmReview}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[400px] bg-white rounded-3xl p-6 shadow-2xl border border-slate-100 space-y-4"
+          >
+            <div className="text-center space-y-3">
+              <div
+                className={`w-14 h-14 rounded-2xl border flex items-center justify-center mx-auto ${
+                  reviewTarget.status === "APPROVED"
+                    ? "bg-emerald-50 border-emerald-100 text-emerald-600"
+                    : "bg-rose-50 border-rose-100 text-rose-600"
+                }`}
+              >
+                {reviewTarget.status === "APPROVED" ? (
+                  <Check className="w-6 h-6" />
+                ) : (
+                  <X className="w-6 h-6" />
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <h2
+                  id="review-leave-modal-title"
+                  className="text-base font-extrabold text-slate-900"
+                >
+                  {reviewTarget.status === "APPROVED"
+                    ? "Setujui Pengajuan?"
+                    : "Tolak Pengajuan?"}
+                </h2>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Pengajuan{" "}
+                  <span className="font-bold text-slate-800">
+                    {reviewTarget.leave.type}
+                  </span>{" "}
+                  oleh{" "}
+                  <span className="font-bold text-slate-800">
+                    {reviewTarget.leave.user.name}
+                  </span>{" "}
+                  ({formatDateId(reviewTarget.leave.startDate)} s/d{" "}
+                  {formatDateId(reviewTarget.leave.endDate)}).
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 text-left">
+              <label
+                htmlFor="review-note-input"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                {reviewTarget.status === "APPROVED"
+                  ? "Catatan Persetujuan (opsional)"
+                  : "Alasan Penolakan (opsional)"}
+              </label>
+              <textarea
+                id="review-note-input"
+                rows={3}
+                value={reviewNote}
+                onChange={(e) => setReviewNote(e.target.value)}
+                placeholder={
+                  reviewTarget.status === "APPROVED"
+                    ? "Tambahkan catatan persetujuan jika diperlukan..."
+                    : "Tuliskan alasan penolakan jika diperlukan..."
+                }
+                disabled={submitting}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500 resize-none disabled:opacity-60"
+              />
+            </div>
+
+            {reviewError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 font-medium">
+                {reviewError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={closeReviewModal}
+                className="py-3 px-4 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className={`py-3 px-4 rounded-full active:scale-[0.98] text-white text-xs font-bold shadow-md transition disabled:opacity-60 ${
+                  reviewTarget.status === "APPROVED"
+                    ? "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20"
+                    : "bg-rose-600 hover:bg-rose-700 shadow-rose-600/20"
+                }`}
+              >
+                {submitting
+                  ? "Menyimpan..."
+                  : reviewTarget.status === "APPROVED"
+                    ? "Ya, Setujui"
+                    : "Ya, Tolak"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
