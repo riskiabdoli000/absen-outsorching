@@ -1,13 +1,20 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import {
+  DEVICE_COOKIE_NAME,
+  evaluateAndBindEmployeeDevice,
+  extractDeviceInfo,
+} from "@/lib/device-server";
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const identifier = String(body.identifier ?? "").trim();
     const password = String(body.password ?? "");
+    const cookieDeviceId = request.cookies.get(DEVICE_COOKIE_NAME)?.value;
+    const deviceInfo = extractDeviceInfo(body, cookieDeviceId);
 
     if (!identifier || !password) {
       return NextResponse.json(
@@ -49,6 +56,12 @@ export async function POST(request: Request) {
       );
     }
 
+    const deviceEval = await evaluateAndBindEmployeeDevice({
+      userId: user.id,
+      role: user.role,
+      device: deviceInfo,
+    });
+
     const token = await signSessionToken({
       userId: user.id,
       nik: user.nik,
@@ -67,6 +80,11 @@ export async function POST(request: Request) {
         site: user.site?.name ?? null,
         shift: user.shift?.name ?? null,
       },
+      device: {
+        isMismatch: deviceEval.isDeviceMismatch,
+        note: deviceEval.deviceMismatchNote,
+        boundNow: deviceEval.boundNow,
+      },
     });
 
     response.cookies.set(SESSION_COOKIE_NAME, token, {
@@ -76,6 +94,16 @@ export async function POST(request: Request) {
       maxAge: 60 * 60 * 24 * 7, // 7 hari
       secure: process.env.NODE_ENV === "production",
     });
+
+    if (deviceInfo.deviceId) {
+      response.cookies.set(DEVICE_COOKIE_NAME, deviceInfo.deviceId, {
+        httpOnly: false,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365, // 1 tahun
+        secure: process.env.NODE_ENV === "production",
+      });
+    }
 
     return response;
   } catch (error) {

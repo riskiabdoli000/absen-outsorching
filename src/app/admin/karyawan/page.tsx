@@ -9,6 +9,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Smartphone,
   Trash2,
   Users,
   X,
@@ -23,6 +24,9 @@ interface EmployeeRow {
   email: string | null;
   phone: string | null;
   companyName: string | null;
+  hasBoundDevice?: boolean;
+  boundDeviceName?: string | null;
+  deviceBoundAt?: string | null;
   isActive: boolean;
   positionId: number | null;
   siteId: number | null;
@@ -79,6 +83,12 @@ export default function AdminKaryawanPage() {
   const [deleteTarget, setDeleteTarget] = useState<EmployeeRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // Reset device confirmation modal state
+  const [resetDeviceTarget, setResetDeviceTarget] =
+    useState<EmployeeRow | null>(null);
+  const [resettingDevice, setResettingDevice] = useState(false);
+  const [resetDeviceError, setResetDeviceError] = useState<string | null>(null);
 
   const loadUsers = useCallback(
     async (isManual = false) => {
@@ -288,6 +298,30 @@ export default function AdminKaryawanPage() {
     }
   }
 
+  async function confirmResetDevice() {
+    if (!resetDeviceTarget) return;
+    setResettingDevice(true);
+    setResetDeviceError(null);
+    try {
+      const res = await fetch(`/api/admin/users/${resetDeviceTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resetDevice: true }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setResetDeviceError(json.error || "Gagal mereset perangkat karyawan.");
+      } else {
+        setResetDeviceTarget(null);
+        loadUsers(true);
+      }
+    } catch {
+      setResetDeviceError("Terjadi kesalahan jaringan. Silakan coba lagi.");
+    } finally {
+      setResettingDevice(false);
+    }
+  }
+
   const activeCount = users.filter((u) => u.isActive).length;
   const inactiveCount = users.length - activeCount;
 
@@ -466,6 +500,7 @@ export default function AdminKaryawanPage() {
                 <th className="text-left px-4 py-3.5 font-bold">
                   Lokasi &amp; Shift
                 </th>
+                <th className="text-left px-4 py-3.5 font-bold">Perangkat HP</th>
                 <th className="text-center px-3 py-3.5 font-bold">Status</th>
                 <th className="text-center px-4 py-3.5 font-bold">Aksi</th>
               </tr>
@@ -473,13 +508,13 @@ export default function AdminKaryawanPage() {
             <tbody className="divide-y divide-[#eef6f8]">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="p-10 text-center text-[#567079]">
+                  <td colSpan={8} className="p-10 text-center text-[#567079]">
                     Memuat data karyawan...
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-10 text-center text-[#567079]">
+                  <td colSpan={8} className="p-10 text-center text-[#567079]">
                     Tidak ada karyawan ditemukan untuk filter yang dipilih.
                   </td>
                 </tr>
@@ -560,6 +595,27 @@ export default function AdminKaryawanPage() {
                         </p>
                       </td>
 
+                      <td className="px-4 py-3.5">
+                        {u.hasBoundDevice ? (
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                              <Smartphone className="w-3 h-3" />
+                              Terkunci
+                            </span>
+                            <p
+                              title={u.boundDeviceName || ""}
+                              className="text-[10px] text-[#567079] max-w-[150px] truncate"
+                            >
+                              {u.boundDeviceName || "Perangkat Terdaftar"}
+                            </p>
+                          </div>
+                        ) : (
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-semibold">
+                            Belum Terikat
+                          </span>
+                        )}
+                      </td>
+
                       <td className="px-3 py-3.5 text-center">
                         <span
                           className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${
@@ -581,6 +637,22 @@ export default function AdminKaryawanPage() {
                             className="p-2 rounded-xl bg-white/85 hover:bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] transition shadow-2xs"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!u.hasBoundDevice}
+                            onClick={() => {
+                              setResetDeviceTarget(u);
+                              setResetDeviceError(null);
+                            }}
+                            title={
+                              u.hasBoundDevice
+                                ? "Reset ikatan perangkat HP"
+                                : "Belum ada perangkat terikat"
+                            }
+                            className="p-2 rounded-xl bg-[#e6f7fa] hover:bg-[#cfeef5] text-[#007c92] border border-[#bfeaf2] transition shadow-2xs disabled:opacity-40 disabled:pointer-events-none"
+                          >
+                            <Smartphone className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
@@ -923,6 +995,67 @@ export default function AdminKaryawanPage() {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Reset Perangkat */}
+      {resetDeviceTarget && (
+        <div
+          onClick={() => !resettingDevice && setResetDeviceTarget(null)}
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[100] bg-[#0b2830]/60 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="animate-admin-up w-full max-w-[390px] bg-white rounded-3xl p-6 shadow-2xl border border-[#d4ecf2] text-center space-y-4"
+          >
+            <div className="w-14 h-14 rounded-2xl bg-[#e6f7fa] border border-[#bfeaf2] text-[#007c92] flex items-center justify-center mx-auto">
+              <Smartphone className="w-6 h-6" />
+            </div>
+
+            <div className="space-y-1.5">
+              <h2 className="text-base font-extrabold text-[#0f2a33]">
+                Reset Ikatan Perangkat HP?
+              </h2>
+              <p className="text-xs text-[#567079] leading-relaxed">
+                Kunci perangkat{" "}
+                <span className="font-bold text-[#0f2a33]">
+                  {resetDeviceTarget.boundDeviceName || "terdaftar"}
+                </span>{" "}
+                untuk{" "}
+                <span className="font-bold text-[#0f2a33]">
+                  {resetDeviceTarget.name}
+                </span>{" "}
+                akan dilepas agar dapat mengikat HP baru saat login berikutnya.
+              </p>
+            </div>
+
+            {resetDeviceError && (
+              <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 font-medium text-left">
+                {resetDeviceError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={resettingDevice}
+                onClick={() => setResetDeviceTarget(null)}
+                className="py-3 px-4 rounded-full border border-[#bfeaf2] bg-white hover:bg-[#e6f7fa] text-[#006b7f] text-xs font-bold transition disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={resettingDevice}
+                onClick={confirmResetDevice}
+                className="py-3 px-4 rounded-full bg-[#007c92] hover:bg-[#00687a] active:scale-[0.98] text-white text-xs font-bold shadow-xs transition disabled:opacity-60"
+              >
+                {resettingDevice ? "Mereset..." : "Ya, Reset HP"}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -15,9 +15,11 @@ import {
   Mail,
   MapPin,
   ShieldCheck,
+  Smartphone,
   User,
 } from "lucide-react";
 import { getAvatarImage } from "@/lib/avatar";
+import { formatWfhDaysLabel, parseWfhDays } from "@/lib/wfh";
 import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
 interface UserProfile {
@@ -26,7 +28,9 @@ interface UserProfile {
   gender: "LAKI_LAKI" | "PEREMPUAN" | null;
   email: string | null;
   companyName: string | null;
-  position: { name: string } | null;
+  hasBoundDevice?: boolean;
+  boundDeviceName?: string | null;
+  position: { name: string; wfhDays?: string | null } | null;
   site: {
     name: string;
     clientName: string;
@@ -136,6 +140,13 @@ export default function MobileProfilePage() {
       icon: Mail,
       label: "Email",
       value: user?.email || "-",
+    },
+    {
+      icon: Smartphone,
+      label: "Perangkat Terdaftar",
+      value: user?.hasBoundDevice
+        ? user.boundDeviceName || "Terkunci (1 Perangkat)"
+        : "Belum Terikat",
     },
   ];
 
@@ -272,6 +283,20 @@ export default function MobileProfilePage() {
             </div>
           );
         })()}
+
+        {parseWfhDays(user?.position?.wfhDays).length > 0 && (
+          <div className="rounded-2xl bg-[#e6f7fa]/85 border border-[#bfeaf2] p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <p className="font-bold text-[#0f2a33]">Jadwal WFH Jabatan</p>
+              <p className="text-[11px] text-[#007c92] mt-0.5">
+                Bisa memilih absen WFH di luar radius kantor
+              </p>
+            </div>
+            <span className="text-[11px] font-extrabold text-[#006b7f] bg-white px-2.5 py-1 rounded-xl border border-[#bfeaf2] shrink-0">
+              {formatWfhDaysLabel(user?.position?.wfhDays)}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Ganti Kata Sandi (Dropdown / Accordion) */}

@@ -33,6 +33,9 @@ export async function GET() {
               position: { select: { name: true } },
             },
           },
+          deviceOwner: {
+            select: { id: true, nik: true, name: true },
+          },
           site: { select: { name: true } },
           shift: { select: { name: true, startTime: true, endTime: true } },
         },
@@ -45,10 +48,12 @@ export async function GET() {
   let hadirCount = 0;
   let terlambatCount = 0;
   let izinCount = 0;
+  let deviceMismatchCount = 0;
 
   const attByUser = new Map(todayAttendances.map((a) => [a.userId, a]));
 
   for (const att of todayAttendances) {
+    if (att.isDeviceMismatch) deviceMismatchCount++;
     if (att.status === "HADIR") hadirCount++;
     else if (att.status === "TERLAMBAT") terlambatCount++;
     else if (
@@ -138,6 +143,7 @@ export async function GET() {
       shiftStartTime: att.shift?.startTime ?? null,
       checkInTime: att.checkInTime,
       status: att.status,
+      isWfh: att.isWfh,
       isOutsideRadius: att.isOutsideRadius,
     }));
 
@@ -150,6 +156,7 @@ export async function GET() {
       izin: izinCount,
       belumAbsen: belumAbsenCount,
       pendingLeaves: pendingLeavesCount,
+      deviceMismatchCount,
     },
     fastestCheckIns,
     positionBreakdown,

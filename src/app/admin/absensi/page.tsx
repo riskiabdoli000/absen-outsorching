@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Camera,
   ChevronLeft,
   ChevronRight,
@@ -14,6 +15,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Smartphone,
   X,
   ZoomIn,
 } from "lucide-react";
@@ -37,8 +39,18 @@ interface AttendanceRow {
   checkInDistance: number | null;
   checkOutDistance: number | null;
   isOutsideRadius: boolean;
+  isWfh?: boolean;
   checkInPhoto: string | null;
   checkOutPhoto: string | null;
+  checkInDeviceName?: string | null;
+  checkOutDeviceName?: string | null;
+  isDeviceMismatch?: boolean;
+  deviceMismatchNote?: string | null;
+  deviceOwner?: {
+    id: number;
+    nik: string;
+    name: string;
+  } | null;
   status: string;
   notes: string | null;
   isManualCorrection: boolean;
@@ -90,6 +102,7 @@ export default function AdminAbsensiPage() {
     hadir: 0,
     terlambat: 0,
     dinas: 0,
+    deviceMismatch: 0,
   });
   const [positions, setPositions] = useState<OptionItem[]>([]);
   const [employees, setEmployees] = useState<
@@ -195,6 +208,8 @@ export default function AdminAbsensiPage() {
         "Durasi",
         "Jarak Masuk (m)",
         "Status",
+        "Status Perangkat",
+        "Keterangan Perangkat",
         "Catatan",
       ];
       const csvRows = exportRows.map((r) => {
@@ -213,6 +228,8 @@ export default function AdminAbsensiPage() {
           dur,
           r.checkInDistance ?? "-",
           r.status,
+          r.isDeviceMismatch ? "PERANGKAT BERBEDA" : "NORMAL",
+          r.deviceMismatchNote ?? r.checkInDeviceName ?? "-",
           r.notes ?? "",
         ]
           .map((val) => `"${String(val).replace(/"/g, '""')}"`)
@@ -333,12 +350,12 @@ export default function AdminAbsensiPage() {
             </div>
             <div className="bg-[#00687a] border border-white/20 rounded-2xl p-3.5 min-w-[96px]">
               <p className="text-[11px] text-cyan-100 font-semibold">
-                Telat / Dinas
+                Telat / Beda HP
               </p>
               <p className="text-2xl font-extrabold mt-0.5 tabular-nums">
                 {summary.terlambat}
-                <span className="text-xs font-semibold text-cyan-100/80">
-                  /{summary.dinas}
+                <span className="text-xs font-semibold text-amber-200">
+                  /{summary.deviceMismatch ?? 0}
                 </span>
               </p>
             </div>
@@ -624,25 +641,45 @@ export default function AdminAbsensiPage() {
                             ? `${r.checkInDistance} m`
                             : "-"}
                         </span>
-                        {r.isOutsideRadius && (
+                        {r.isWfh ? (
+                          <span className="block mt-1 text-[10px] font-bold text-[#006b7f] bg-[#e6f7fa] border border-[#bfeaf2] rounded-full px-2 py-0.5 whitespace-nowrap">
+                            WFH (Luar Lokasi)
+                          </span>
+                        ) : r.isOutsideRadius ? (
                           <span className="block mt-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 whitespace-nowrap">
                             Dinas / Luar Area
                           </span>
-                        )}
+                        ) : null}
                       </td>
 
                       <td className="px-3 py-3.5 text-center">
-                        <span
-                          className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${
-                            r.status === "HADIR"
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : r.status === "TERLAMBAT"
-                                ? "bg-amber-50 text-amber-700 border-amber-200"
-                                : "bg-sky-50 text-sky-700 border-sky-200"
-                          }`}
-                        >
-                          {r.status}
-                        </span>
+                        <div className="flex flex-col items-center gap-1">
+                          <span
+                            className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${
+                              r.status === "HADIR"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : r.status === "TERLAMBAT"
+                                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                                  : "bg-sky-50 text-sky-700 border-sky-200"
+                            }`}
+                          >
+                            {r.status}
+                          </span>
+                          {r.isDeviceMismatch && (
+                            <span
+                              title={r.deviceMismatchNote || "Perangkat berbeda"}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap"
+                            >
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              Perangkat Lain
+                            </span>
+                          )}
+                          {r.isDeviceMismatch && r.deviceMismatchNote && (
+                            <p className="text-[10px] font-semibold text-rose-700 max-w-[165px] leading-snug">
+                              {r.deviceMismatchNote}
+                            </p>
+                          )}
+                        </div>
                       </td>
 
                       <td className="px-4 py-3.5 text-center">
@@ -856,6 +893,36 @@ export default function AdminAbsensiPage() {
                 )}
               </div>
             </div>
+
+            {selected.isDeviceMismatch && (
+              <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-800 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-extrabold">
+                    Peringatan Perangkat Tidak Sesuai
+                  </p>
+                  <p className="mt-0.5">
+                    {selected.deviceMismatchNote ||
+                      "Terdeteksi memakai perangkat yang berbeda dari HP terdaftar."}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {(selected.checkInDeviceName || selected.checkOutDeviceName) && (
+              <div className="rounded-2xl bg-[#f4fafc] border border-[#dceff4] p-3 text-[11px] text-[#567079] flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="inline-flex items-center gap-1.5 font-bold text-[#0f2a33]">
+                  <Smartphone className="w-3.5 h-3.5 text-[#008fa6]" />
+                  Perangkat:
+                </span>
+                {selected.checkInDeviceName && (
+                  <span>Masuk: {selected.checkInDeviceName}</span>
+                )}
+                {selected.checkOutDeviceName && (
+                  <span>Pulang: {selected.checkOutDeviceName}</span>
+                )}
+              </div>
+            )}
 
             {selected.notes && (
               <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900">

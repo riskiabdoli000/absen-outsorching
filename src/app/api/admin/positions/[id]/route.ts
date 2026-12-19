@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-guard";
 import { prisma } from "@/lib/prisma";
+import { serializeWfhDays } from "@/lib/wfh";
 
 export async function PATCH(
   request: Request,
@@ -30,6 +31,10 @@ export async function PATCH(
         allowOutsideRadius:
           body.allowOutsideRadius !== undefined
             ? Boolean(body.allowOutsideRadius)
+            : undefined,
+        wfhDays:
+          body.wfhDays !== undefined
+            ? serializeWfhDays(body.wfhDays)
             : undefined,
       },
     });

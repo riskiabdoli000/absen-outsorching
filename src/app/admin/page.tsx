@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   Award,
   CheckCircle2,
@@ -29,6 +30,7 @@ interface OverviewData {
     izin: number;
     belumAbsen: number;
     pendingLeaves: number;
+    deviceMismatchCount?: number;
   };
   fastestCheckIns: Array<{
     rank: number;
@@ -42,6 +44,7 @@ interface OverviewData {
     shiftStartTime: string | null;
     checkInTime: string | null;
     status: string;
+    isWfh?: boolean;
     isOutsideRadius: boolean;
   }>;
   positionBreakdown: Array<{
@@ -59,6 +62,9 @@ interface OverviewData {
     checkOutTime: string | null;
     status: string;
     isOutsideRadius?: boolean;
+    isWfh?: boolean;
+    isDeviceMismatch?: boolean;
+    deviceMismatchNote?: string | null;
     user: {
       name: string;
       nik: string;
@@ -264,6 +270,15 @@ export default function AdminDashboardPage() {
                 {formatDateId(new Date(`${data.todayDate}T00:00:00+07:00`))} (
                 {data.todayDate})
               </span>
+              {(stats.deviceMismatchCount ?? 0) > 0 && (
+                <Link
+                  href="/admin/absensi"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-extrabold bg-rose-500 hover:bg-rose-600 text-white px-3 py-1 rounded-full transition"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  {stats.deviceMismatchCount} Absen Perangkat Lain
+                </Link>
+              )}
             </div>
 
             <h1 className="text-2xl lg:text-3xl font-extrabold tracking-tight leading-tight">
@@ -477,10 +492,16 @@ export default function AdminDashboardPage() {
                       Jam Masuk
                     </span>
                     <div className="flex items-center gap-1.5">
-                      {emp.isOutsideRadius && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
-                          Dinas
+                      {emp.isWfh ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 border border-violet-200">
+                          WFH
                         </span>
+                      ) : (
+                        emp.isOutsideRadius && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
+                            Dinas
+                          </span>
+                        )
                       )}
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e6f7fa] border border-[#bfeaf2] text-xs font-extrabold font-mono text-[#006b7f]">
                         <Clock className="w-3 h-3 text-[#008fa6]" />
@@ -677,6 +698,11 @@ export default function AdminDashboardPage() {
                           {att.user.position?.name || "-"} &bull;{" "}
                           {att.shift?.name || "-"}
                         </p>
+                        {att.isDeviceMismatch && att.deviceMismatchNote && (
+                          <p className="text-[10px] font-bold text-rose-700 mt-0.5 truncate">
+                            &#9888; {att.deviceMismatchNote}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -685,12 +711,22 @@ export default function AdminDashboardPage() {
                         {formatTimeWib(att.checkInTime)} -{" "}
                         {formatTimeWib(att.checkOutTime)}
                       </span>
-                      <div className="mt-1 flex items-center justify-end gap-1">
-                        {att.isOutsideRadius && (
+                      <div className="mt-1 flex items-center justify-end gap-1 flex-wrap">
+                        {att.isDeviceMismatch && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            Perangkat Lain
+                          </span>
+                        )}
+                        {att.isWfh ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]">
+                            WFH
+                          </span>
+                        ) : att.isOutsideRadius ? (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
                             Dinas
                           </span>
-                        )}
+                        ) : null}
                         <span
                           className={`inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
                             att.status === "HADIR"

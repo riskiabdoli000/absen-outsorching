@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     ];
   }
 
-  const users = await prisma.user.findMany({
+  const rawUsers = await prisma.user.findMany({
     where,
     select: {
       id: true,
@@ -48,6 +48,9 @@ export async function GET(request: Request) {
       phone: true,
       role: true,
       companyName: true,
+      boundDeviceId: true,
+      boundDeviceName: true,
+      deviceBoundAt: true,
       isActive: true,
       positionId: true,
       siteId: true,
@@ -59,6 +62,11 @@ export async function GET(request: Request) {
     },
     orderBy: [{ position: { name: "asc" } }, { name: "asc" }],
   });
+
+  const users = rawUsers.map(({ boundDeviceId, ...u }) => ({
+    ...u,
+    hasBoundDevice: Boolean(boundDeviceId),
+  }));
 
   return NextResponse.json({ users });
 }

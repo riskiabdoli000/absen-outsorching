@@ -15,6 +15,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { getClientDevicePayload } from "@/lib/device";
 
 const TEST_ACCOUNTS = [
   {
@@ -107,10 +108,11 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
     setLoading(true);
 
     try {
+      const device = await getClientDevicePayload();
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify({ identifier, password, device }),
       });
 
       const data = await res.json();

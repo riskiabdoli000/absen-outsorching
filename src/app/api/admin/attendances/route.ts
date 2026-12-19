@@ -51,17 +51,21 @@ export async function GET(request: Request) {
     where.user = userFilter;
   }
 
-  const [totalCount, groupedStatus, dinasCount] = await Promise.all([
-    prisma.attendance.count({ where }),
-    prisma.attendance.groupBy({
-      by: ["status"],
-      where,
-      _count: { _all: true },
-    }),
-    prisma.attendance.count({
-      where: { ...where, isOutsideRadius: true },
-    }),
-  ]);
+  const [totalCount, groupedStatus, dinasCount, deviceMismatchCount] =
+    await Promise.all([
+      prisma.attendance.count({ where }),
+      prisma.attendance.groupBy({
+        by: ["status"],
+        where,
+        _count: { _all: true },
+      }),
+      prisma.attendance.count({
+        where: { ...where, isOutsideRadius: true, isWfh: false },
+      }),
+      prisma.attendance.count({
+        where: { ...where, isDeviceMismatch: true },
+      }),
+    ]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / limit));
   const page = Number.isFinite(rawPage)
@@ -78,6 +82,9 @@ export async function GET(request: Request) {
           name: true,
           position: { select: { id: true, name: true } },
         },
+      },
+      deviceOwner: {
+        select: { id: true, nik: true, name: true },
       },
       site: { select: { id: true, name: true } },
       shift: { select: { id: true, name: true, startTime: true, endTime: true } },
@@ -106,6 +113,7 @@ export async function GET(request: Request) {
       hadir: hadirCount,
       terlambat: terlambatCount,
       dinas: dinasCount,
+      deviceMismatch: deviceMismatchCount,
     },
   });
 }

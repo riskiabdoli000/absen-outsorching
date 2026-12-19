@@ -2,15 +2,19 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BarChart3,
+  Building2,
   CalendarClock,
+  ChevronDown,
   ClipboardCheck,
   Clock,
   FileCheck2,
+  KeyRound,
   LayoutDashboard,
   LogOut,
+  Mail,
   MapPin,
   Menu,
   PanelLeftClose,
@@ -33,6 +37,24 @@ const menuItems = [
   { href: "/admin/pengaturan", label: "Pengaturan", icon: Settings },
 ];
 
+interface AdminHeaderInfo {
+  nik: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  companyName: string | null;
+  role: string;
+}
+
+function getInitials(name: string | undefined | null): string {
+  const cleaned = (name || "Administrator").trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
 export default function AdminLayout({
   children,
 }: {
@@ -46,6 +68,39 @@ export default function AdminLayout({
   const [loggingOut, setLoggingOut] = useState(false);
   const [wibClock, setWibClock] = useState("");
   const [wibDate, setWibDate] = useState("");
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+  const [adminInfo, setAdminInfo] = useState<AdminHeaderInfo | null>(null);
+  const adminMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/profile", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (json?.user) setAdminInfo(json.user);
+      })
+      .catch(() => {});
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!adminMenuOpen) return;
+    function handleOutsideClick(e: MouseEvent) {
+      if (
+        adminMenuRef.current &&
+        !adminMenuRef.current.contains(e.target as Node)
+      ) {
+        setAdminMenuOpen(false);
+      }
+    }
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === "Escape") setAdminMenuOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    window.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [adminMenuOpen]);
 
   useEffect(() => {
     const updateClock = () => {
@@ -309,13 +364,104 @@ export default function AdminLayout({
               </span>
             </div>
 
-            <Link
-              href="/admin/pengaturan"
-              className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#007c92] hover:bg-[#00687a] text-white px-3.5 py-1.5 rounded-full transition"
-            >
-              <Settings className="w-3.5 h-3.5" />
-              Administrator
-            </Link>
+            <div className="relative" ref={adminMenuRef}>
+              <button
+                type="button"
+                onClick={() => setAdminMenuOpen((prev) => !prev)}
+                aria-expanded={adminMenuOpen}
+                aria-haspopup="menu"
+                className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[#f4fafc] transition text-left"
+              >
+                <span className="w-9 h-9 rounded-xl bg-[#007c92] text-white flex items-center justify-center text-xs font-extrabold tracking-wide shrink-0">
+                  {getInitials(adminInfo?.name)}
+                </span>
+                <div className="hidden sm:block min-w-0">
+                  <p className="text-xs font-extrabold text-[#0f2a33] leading-tight max-w-[150px] truncate">
+                    {adminInfo?.name || "Administrator"}
+                  </p>
+                  <p className="text-[11px] font-medium text-[#567079] leading-tight mt-0.5">
+                    Administrator
+                  </p>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 text-[#567079] shrink-0 transition-transform duration-200 ${
+                    adminMenuOpen ? "rotate-180 text-[#007c92]" : ""
+                  }`}
+                />
+              </button>
+
+              {adminMenuOpen && (
+                <div
+                  role="menu"
+                  className="animate-admin-up absolute right-0 mt-2.5 w-72 rounded-2xl bg-white border border-[#d4ecf2] shadow-xl overflow-hidden z-50"
+                >
+                  {/* Detail Admin */}
+                  <div className="p-4 bg-[#f4fafc] border-b border-[#e4f2f6] space-y-2.5">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-[#007c92] text-white flex items-center justify-center font-extrabold text-sm shrink-0">
+                        {getInitials(adminInfo?.name)}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-extrabold text-[#0f2a33] truncate">
+                          {adminInfo?.name || "Administrator"}
+                        </p>
+                        <p className="text-[11px] font-mono text-[#007c92] truncate">
+                          ID: {adminInfo?.nik || "-"}
+                        </p>
+                      </div>
+                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] shrink-0">
+                        {adminInfo?.role || "ADMIN"}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1 text-[11px] text-[#567079] pt-1">
+                      <p className="flex items-center gap-2 truncate">
+                        <Mail className="w-3.5 h-3.5 text-[#008fa6] shrink-0" />
+                        <span className="truncate">
+                          {adminInfo?.email || "Belum ada email"}
+                        </span>
+                      </p>
+                      <p className="flex items-center gap-2 truncate">
+                        <Building2 className="w-3.5 h-3.5 text-[#008fa6] shrink-0" />
+                        <span className="truncate">
+                          {adminInfo?.companyName || "PT Dapensi Trio Usaha"}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Aksi Cepat */}
+                  <div className="p-2 space-y-1">
+                    <Link
+                      href="/admin/pengaturan"
+                      role="menuitem"
+                      onClick={() => setAdminMenuOpen(false)}
+                      className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-[#0f2a33] hover:bg-[#e6f7fa] hover:text-[#006b7f] transition"
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-[#e6f7fa] text-[#007c92] flex items-center justify-center shrink-0">
+                        <KeyRound className="w-3.5 h-3.5" />
+                      </span>
+                      <span>Ubah Kata Sandi &amp; Pengaturan</span>
+                    </Link>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAdminMenuOpen(false);
+                        setShowLogoutModal(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-rose-700 hover:bg-rose-50 transition"
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                        <LogOut className="w-3.5 h-3.5" />
+                      </span>
+                      <span>Keluar dari Akun</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  Building2,
   Camera,
   CheckCircle2,
+  Home,
   LocateFixed,
   MapPin,
   Moon,
@@ -16,6 +18,7 @@ import {
 } from "lucide-react";
 import { calculateDistanceMeters } from "@/lib/geo";
 import { formatTimeWib } from "@/lib/time";
+import { getClientDevicePayload } from "@/lib/device";
 
 interface ShiftOption {
   id: number;
@@ -41,11 +44,14 @@ interface DashboardState {
     shift: ShiftOption | null;
   };
   availableShifts?: ShiftOption[];
+  isWfhAllowedToday?: boolean;
+  wfhScheduleLabel?: string;
   activeAttendance: {
     id: number;
     checkInTime: string | null;
     checkOutTime: string | null;
     status: string;
+    isWfh?: boolean;
     shift?: ShiftOption | null;
   } | null;
 }
@@ -73,6 +79,7 @@ export default function MobileAbsenPage() {
 
   const [notes, setNotes] = useState("");
   const [isDinasLuar, setIsDinasLuar] = useState(false);
+  const [workMode, setWorkMode] = useState<"WFO" | "WFH">("WFO");
   const [selectedShiftId, setSelectedShiftId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitResult, setSubmitResult] = useState<{
@@ -181,6 +188,13 @@ export default function MobileAbsenPage() {
               shifts.find((s) => s.id === json.user?.shift?.id) ||
               shifts[0];
             setSelectedShiftId(matched.id);
+          }
+          if (
+            json.activeAttendance?.checkInTime &&
+            !json.activeAttendance?.checkOutTime &&
+            json.activeAttendance?.isWfh
+          ) {
+            setWorkMode("WFH");
           }
         }
       })
@@ -393,7 +407,12 @@ export default function MobileAbsenPage() {
   const isInsideRadius =
     distance !== null && site ? distance <= site.radiusMeters : false;
   const allowOutside = info?.user.position?.allowOutsideRadius ?? false;
-  const radiusBlocked = distance !== null && !isInsideRadius && !allowOutside;
+  const canChooseWfh = Boolean(
+    info?.isWfhAllowedToday || (isCheckOut && activeAtt?.isWfh)
+  );
+  const wfhMode = canChooseWfh && workMode === "WFH";
+  const radiusBlocked =
+    distance !== null && !isInsideRadius && !allowOutside && !wfhMode;
   const dinasMode =
     allowOutside && (isDinasLuar || (distance !== null && !isInsideRadius));
   const notesMissing = dinasMode && notes.trim().length === 0;
@@ -404,6 +423,7 @@ export default function MobileAbsenPage() {
     setSubmitResult(null);
 
     try {
+      const device = await getClientDevicePayload();
       const res = await fetch("/api/employee/attendance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -414,7 +434,9 @@ export default function MobileAbsenPage() {
           photoDataUrl,
           notes,
           isDinasLuar: dinasMode,
+          isWfh: wfhMode,
           shiftId: !isCheckOut ? selectedShiftId : undefined,
+          device,
         }),
       });
       const data = await res.json();
@@ -424,9 +446,12 @@ export default function MobileAbsenPage() {
           message: data.error || "Gagal mengirim absensi.",
         });
       } else {
+        const warningSuffix = data.isDeviceMismatch
+          ? " (Catatan: Terdeteksi memakai perangkat berbeda dari HP terdaftar)"
+          : "";
         setSubmitResult({
           ok: true,
-          message: data.message || "Absensi berhasil!",
+          message: (data.message || "Absensi berhasil!") + warningSuffix,
         });
         setTimeout(() => {
           router.push("/m");
@@ -488,6 +513,73 @@ export default function MobileAbsenPage() {
         </div>
       ) : (
         <>
+          {/* Pilihan Mode WFO / WFH (Khusus Jabatan yang Dijadwalkan WFH Hari Ini) */}
+          {canChooseWfh && (
+            <div className="glass-card rounded-3xl p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#0f2a33]">
+                  Mode Kehadiran Hari Ini
+                </span>
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2]">
+                  Jadwal WFH Aktif
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setWorkMode("WFO")}
+                  className={`p-3 rounded-2xl border text-left transition ${
+                    workMode === "WFO"
+                      ? "bg-[#0a5e70] text-white border-[#0a5e70] shadow-md shadow-[#0a5e70]/25"
+                      : "glass-tile text-[#0f2a33] hover:bg-white/75"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold">WFO</span>
+                    <Building2
+                      className={`w-4 h-4 ${
+                        workMode === "WFO" ? "text-cyan-200" : "text-[#008fa6]"
+                      }`}
+                    />
+                  </div>
+                  <p
+                    className={`text-[10px] mt-1 ${
+                      workMode === "WFO" ? "text-cyan-100" : "text-[#567079]"
+                    }`}
+                  >
+                    Hadir di BBPOM Palembang
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setWorkMode("WFH")}
+                  className={`p-3 rounded-2xl border text-left transition ${
+                    workMode === "WFH"
+                      ? "bg-[#0a5e70] text-white border-[#0a5e70] shadow-md shadow-[#0a5e70]/25"
+                      : "glass-tile text-[#0f2a33] hover:bg-white/75"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold">WFH</span>
+                    <Home
+                      className={`w-4 h-4 ${
+                        workMode === "WFH" ? "text-cyan-200" : "text-[#008fa6]"
+                      }`}
+                    />
+                  </div>
+                  <p
+                    className={`text-[10px] mt-1 ${
+                      workMode === "WFH" ? "text-cyan-100" : "text-[#567079]"
+                    }`}
+                  >
+                    Kerja dari rumah (luar area)
+                  </p>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Pilihan Shift Khusus Security (Rolling Shift saat Check-In) */}
           {!isCheckOut && availableShifts.length > 0 && (
             <div className="glass-card rounded-3xl p-4 space-y-2.5">
@@ -584,6 +676,11 @@ export default function MobileAbsenPage() {
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     Dalam Radius
                   </span>
+                ) : wfhMode ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]">
+                    <Home className="w-3.5 h-3.5" />
+                    Mode WFH (Luar Area)
+                  </span>
                 ) : allowOutside ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
                     Absen Dinas Luar
@@ -637,7 +734,9 @@ export default function MobileAbsenPage() {
 
             {radiusBlocked && (
               <p className="text-[11px] text-rose-600 font-medium">
-                Anda wajib berada di dalam radius lokasi penempatan untuk melakukan absensi.
+                {canChooseWfh
+                  ? "Anda berada di luar radius kantor. Silakan pilih mode WFH di atas atau mendekat ke lokasi BBPOM."
+                  : "Anda wajib berada di dalam radius lokasi penempatan untuk melakukan absensi."}
               </p>
             )}
           </div>
@@ -733,7 +832,9 @@ export default function MobileAbsenPage() {
               placeholder={
                 dinasMode
                   ? "Contoh: Mengantar sampel / dinas luar kota / antar pimpinan..."
-                  : "Contoh: Dinas pagi di lobby utama / serah terima shift..."
+                  : wfhMode
+                    ? "Contoh: WFH hari Jumat — rekap berkas / pelayanan daring..."
+                    : "Contoh: Dinas pagi di lobby utama / serah terima shift..."
               }
               className={`w-full rounded-2xl border bg-white/60 p-3 text-xs text-[#0f2a33] focus:outline-none focus:ring-2 focus:bg-white ${
                 notesMissing

@@ -8,6 +8,7 @@ import {
   getWibDateString,
   parseDateOnly,
 } from "@/lib/time";
+import { formatWfhDaysLabel, isWfhScheduledToday } from "@/lib/wfh";
 
 export async function GET() {
   const session = await getSession();
@@ -25,7 +26,14 @@ export async function GET() {
       email: true,
       phone: true,
       companyName: true,
-      position: { select: { id: true, name: true, allowOutsideRadius: true } },
+      position: {
+        select: {
+          id: true,
+          name: true,
+          allowOutsideRadius: true,
+          wfhDays: true,
+        },
+      },
       site: {
         select: {
           id: true,
@@ -202,9 +210,14 @@ export async function GET() {
     });
   }
 
+  const isWfhAllowedToday = isWfhScheduledToday(user.position?.wfhDays, now);
+  const wfhScheduleLabel = formatWfhDaysLabel(user.position?.wfhDays);
+
   return NextResponse.json({
     user,
     availableShifts,
+    isWfhAllowedToday,
+    wfhScheduleLabel,
     todayDate: wibStr,
     activeAttendance,
     monthlySummary: {

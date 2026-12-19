@@ -42,6 +42,7 @@ model Position {
   id                 Int      @id @default(autoincrement())
   name               String   @unique @db.VarChar(100)
   allowOutsideRadius Boolean  @default(false)
+  wfhDays            String?  @db.VarChar(50)
   description        String?  @db.VarChar(255)
   users              User[]
   createdAt          DateTime @default(now())
@@ -83,38 +84,44 @@ model Shift {
 }
 
 model User {
-  id             Int            @id @default(autoincrement())
-  nik            String         @unique @db.VarChar(25)
-  name           String         @db.VarChar(150)
-  gender         Gender?
-  email          String?        @unique @db.VarChar(150)
-  phone          String?        @db.VarChar(30)
-  passwordHash   String         @db.VarChar(255)
-  role           Role           @default(OUTSOURCING)
-  positionId     Int?
-  position       Position?      @relation(fields: [positionId], references: [id], onDelete: SetNull)
-  companyName    String?        @db.VarChar(150)
-  siteId         Int?
-  site           Site?          @relation(fields: [siteId], references: [id], onDelete: SetNull)
-  shiftId        Int?
-  shift          Shift?         @relation(fields: [shiftId], references: [id], onDelete: SetNull)
-  isActive       Boolean        @default(true)
-  attendances    Attendance[]
-  leaveRequests  LeaveRequest[] @relation("UserLeaveRequests")
-  reviewedLeaves LeaveRequest[] @relation("AdminReviewedLeaves")
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id                       Int            @id @default(autoincrement())
+  nik                      String         @unique @db.VarChar(25)
+  name                     String         @db.VarChar(150)
+  gender                   Gender?
+  email                    String?        @unique @db.VarChar(150)
+  phone                    String?        @db.VarChar(30)
+  passwordHash             String         @db.VarChar(255)
+  role                     Role           @default(OUTSOURCING)
+  positionId               Int?
+  position                 Position?      @relation(fields: [positionId], references: [id], onDelete: SetNull)
+  companyName              String?        @db.VarChar(150)
+  siteId                   Int?
+  site                     Site?          @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  shiftId                  Int?
+  shift                    Shift?         @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  boundDeviceId            String?        @unique @db.VarChar(100)
+  boundDeviceFingerprint   String?        @db.VarChar(128)
+  boundDeviceName          String?        @db.VarChar(150)
+  deviceBoundAt            DateTime?
+  isActive                 Boolean        @default(true)
+  attendances              Attendance[]   @relation("UserAttendances")
+  deviceMismatchAttendances Attendance[]  @relation("DeviceOwnerAttendances")
+  leaveRequests            LeaveRequest[] @relation("UserLeaveRequests")
+  reviewedLeaves           LeaveRequest[] @relation("AdminReviewedLeaves")
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
 
   @@index([positionId])
   @@index([siteId])
   @@index([shiftId])
+  @@index([boundDeviceFingerprint])
   @@map("users")
 }
 
 model Attendance {
   id                 Int              @id @default(autoincrement())
   userId             Int
-  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user               User             @relation("UserAttendances", fields: [userId], references: [id], onDelete: Cascade)
   siteId             Int
   site               Site             @relation(fields: [siteId], references: [id], onDelete: Cascade)
   shiftId            Int?
@@ -129,8 +136,17 @@ model Attendance {
   checkInDistance    Int?
   checkOutDistance   Int?
   isOutsideRadius    Boolean          @default(false)
+  isWfh              Boolean          @default(false)
   checkInPhoto       String?          @db.VarChar(255)
   checkOutPhoto      String?          @db.VarChar(255)
+  checkInDeviceId    String?          @db.VarChar(100)
+  checkInDeviceName  String?          @db.VarChar(150)
+  checkOutDeviceId   String?          @db.VarChar(100)
+  checkOutDeviceName String?          @db.VarChar(150)
+  isDeviceMismatch   Boolean          @default(false)
+  deviceOwnerUserId  Int?
+  deviceOwner        User?            @relation("DeviceOwnerAttendances", fields: [deviceOwnerUserId], references: [id], onDelete: SetNull)
+  deviceMismatchNote String?          @db.VarChar(255)
   status             AttendanceStatus @default(HADIR)
   notes              String?          @db.Text
   isManualCorrection Boolean          @default(false)
@@ -140,6 +156,7 @@ model Attendance {
   @@unique([userId, date])
   @@index([date])
   @@index([siteId, date])
+  @@index([deviceOwnerUserId])
   @@map("attendances")
 }
 

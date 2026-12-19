@@ -4,8 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Briefcase,
   CalendarClock,
+  CheckCircle2,
   Clock,
   Edit2,
+  Home,
   MapPin,
   Moon,
   Plus,
@@ -17,6 +19,11 @@ import {
   X,
 } from "lucide-react";
 import { getAvatarImage } from "@/lib/avatar";
+import {
+  WFH_DAY_OPTIONS,
+  formatWfhDaysLabel,
+  parseWfhDays,
+} from "@/lib/wfh";
 
 interface ShiftRow {
   id: number;
@@ -32,6 +39,7 @@ interface PositionRow {
   id: number;
   name: string;
   allowOutsideRadius: boolean;
+  wfhDays: string | null;
   description: string | null;
   _count: { users: number };
 }
@@ -88,9 +96,16 @@ export default function AdminShiftAndPositionPage() {
     name: "",
     description: "",
     allowOutsideRadius: false,
+    wfhDays: [] as number[],
   });
   const [posError, setPosError] = useState<string | null>(null);
   const [savingPos, setSavingPos] = useState(false);
+
+  // Quick WFH scheduler card state
+  const [wfhPosId, setWfhPosId] = useState<number | "">("");
+  const [wfhSelectedDays, setWfhSelectedDays] = useState<number[]>([]);
+  const [savingWfh, setSavingWfh] = useState(false);
+  const [wfhToast, setWfhToast] = useState<string | null>(null);
 
   // Delete confirmation modal
   const [deleteTarget, setDeleteTarget] = useState<{
@@ -112,7 +127,18 @@ export default function AdminShiftAndPositionPage() {
         ),
       ]);
       if (shRes.shifts) setShifts(shRes.shifts);
-      if (posRes.positions) setPositions(posRes.positions);
+      if (posRes.positions) {
+        const list: PositionRow[] = posRes.positions;
+        setPositions(list);
+        setWfhPosId((prev) => {
+          const validPrev = prev && list.some((p) => p.id === prev);
+          if (validPrev) return prev;
+          const fo = list.find((p) =>
+            p.name.toLowerCase().includes("front office")
+          );
+          return fo?.id ?? list[0]?.id ?? "";
+        });
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -122,6 +148,39 @@ export default function AdminShiftAndPositionPage() {
   useEffect(() => {
     loadAll(false);
   }, [loadAll]);
+
+  useEffect(() => {
+    const target = positions.find((p) => p.id === wfhPosId);
+    setWfhSelectedDays(parseWfhDays(target?.wfhDays));
+  }, [wfhPosId, positions]);
+
+  function toggleDay(dayVal: number, list: number[]): number[] {
+    return list.includes(dayVal)
+      ? list.filter((d) => d !== dayVal)
+      : [...list, dayVal];
+  }
+
+  async function saveWfhSchedule() {
+    if (!wfhPosId) return;
+    setSavingWfh(true);
+    setWfhToast(null);
+    try {
+      const res = await fetch(`/api/admin/positions/${wfhPosId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ wfhDays: wfhSelectedDays }),
+      });
+      if (res.ok) {
+        const posName =
+          positions.find((p) => p.id === wfhPosId)?.name ?? "Jabatan";
+        setWfhToast(`Jadwal WFH untuk ${posName} berhasil disimpan.`);
+        await loadAll(true);
+        setTimeout(() => setWfhToast(null), 2800);
+      }
+    } finally {
+      setSavingWfh(false);
+    }
+  }
 
   async function saveShift(e: React.FormEvent) {
     e.preventDefault();
@@ -262,6 +321,7 @@ export default function AdminShiftAndPositionPage() {
                     name: "",
                     description: "",
                     allowOutsideRadius: false,
+                    wfhDays: [],
                   });
                   setPosModal(true);
                 }}
@@ -465,6 +525,96 @@ export default function AdminShiftAndPositionPage() {
         )}
       </section>
 
+      {/* Section Pengaturan Jadwal WFH */}
+      <section
+        style={{ animationDelay: "140ms" }}
+        className="animate-admin-up bg-white border border-[#d4ecf2] shadow-xs rounded-3xl p-5 lg:p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#007c92] text-white flex items-center justify-center shrink-0">
+              <Home className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold text-[#0f2a33]">
+                Pengaturan Jadwal WFH (Work From Home)
+              </h2>
+              <p className="text-xs text-[#567079]">
+                Tentukan jabatan mana yang diperbolehkan memilih absen WFH di
+                luar area BBPOM Palembang pada hari tertentu (contoh: Front
+                Office hari Jumat)
+              </p>
+            </div>
+          </div>
+
+          {wfhToast && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {wfhToast}
+            </span>
+          )}
+        </div>
+
+        <div className="bg-[#f4fafc] border border-[#dceff4] rounded-2xl p-4 grid lg:grid-cols-12 gap-4 items-center">
+          <div className="lg:col-span-4">
+            <label className="block text-[11px] font-bold text-[#0f2a33] mb-1.5">
+              Pilih Jabatan
+            </label>
+            <select
+              value={wfhPosId}
+              onChange={(e) =>
+                setWfhPosId(e.target.value ? Number(e.target.value) : "")
+              }
+              className="w-full rounded-2xl border border-[#bfeaf2] bg-white px-3.5 py-2.5 text-xs font-bold text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 focus:border-[#008fa6]"
+            >
+              {positions.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="lg:col-span-6">
+            <label className="block text-[11px] font-bold text-[#0f2a33] mb-1.5">
+              Hari Diizinkan WFH
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {WFH_DAY_OPTIONS.map((d) => {
+                const active = wfhSelectedDays.includes(d.value);
+                return (
+                  <button
+                    key={d.value}
+                    type="button"
+                    onClick={() =>
+                      setWfhSelectedDays((prev) => toggleDay(d.value, prev))
+                    }
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                      active
+                        ? "bg-[#007c92] text-white border-[#007c92] shadow-2xs"
+                        : "bg-white text-[#567079] border-[#bfeaf2] hover:bg-[#e6f7fa] hover:text-[#006b7f]"
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="lg:col-span-2 flex lg:justify-end">
+            <button
+              type="button"
+              disabled={savingWfh || !wfhPosId}
+              onClick={saveWfhSchedule}
+              className="w-full lg:w-auto px-5 py-2.5 rounded-full bg-[#007c92] hover:bg-[#00687a] text-white text-xs font-extrabold shadow-xs transition disabled:opacity-50 whitespace-nowrap"
+            >
+              {savingWfh ? "Menyimpan..." : "Simpan WFH"}
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* Section Jabatan */}
       <section
         style={{ animationDelay: "180ms" }}
@@ -495,6 +645,7 @@ export default function AdminShiftAndPositionPage() {
                 name: "",
                 description: "",
                 allowOutsideRadius: false,
+                wfhDays: [],
               });
               setPosModal(true);
             }}
@@ -517,6 +668,9 @@ export default function AdminShiftAndPositionPage() {
                   Aturan Lokasi
                 </th>
                 <th className="text-center px-4 py-3.5 font-bold">
+                  Jadwal WFH
+                </th>
+                <th className="text-center px-4 py-3.5 font-bold">
                   Jumlah Karyawan
                 </th>
                 <th className="text-center px-5 py-3.5 font-bold">Aksi</th>
@@ -525,7 +679,7 @@ export default function AdminShiftAndPositionPage() {
             <tbody className="divide-y divide-[#eef6f8]">
               {positions.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="p-8 text-center text-[#567079]">
+                  <td colSpan={6} className="p-8 text-center text-[#567079]">
                     Belum ada master jabatan terdaftar.
                   </td>
                 </tr>
@@ -566,6 +720,18 @@ export default function AdminShiftAndPositionPage() {
                           : "Wajib di Lokasi"}
                       </span>
                     </td>
+                    <td className="px-4 py-3.5 text-center">
+                      {parseWfhDays(p.wfhDays).length > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]">
+                          <Home className="w-3 h-3" />
+                          {formatWfhDaysLabel(p.wfhDays)}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-[#567079]">
+                          Tidak Ada
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-3.5 text-center font-extrabold text-[#007c92] tabular-nums">
                       {p._count.users}
                     </td>
@@ -580,6 +746,7 @@ export default function AdminShiftAndPositionPage() {
                               name: p.name,
                               description: p.description ?? "",
                               allowOutsideRadius: p.allowOutsideRadius,
+                              wfhDays: parseWfhDays(p.wfhDays),
                             });
                             setPosModal(true);
                           }}
@@ -807,6 +974,36 @@ export default function AdminShiftAndPositionPage() {
               />
               Izinkan absen di luar radius site (Mode Dinas)
             </label>
+
+            <div>
+              <label className="block font-bold text-[#0f2a33] mb-1.5">
+                Jadwal Hari WFH yang Diizinkan
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {WFH_DAY_OPTIONS.map((d) => {
+                  const active = posForm.wfhDays.includes(d.value);
+                  return (
+                    <button
+                      key={d.value}
+                      type="button"
+                      onClick={() =>
+                        setPosForm((prev) => ({
+                          ...prev,
+                          wfhDays: toggleDay(d.value, prev.wfhDays),
+                        }))
+                      }
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                        active
+                          ? "bg-[#007c92] text-white border-[#007c92]"
+                          : "bg-white text-[#567079] border-[#bfeaf2] hover:bg-[#e6f7fa]"
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             <button
               type="submit"

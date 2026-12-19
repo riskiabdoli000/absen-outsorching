@@ -1,15 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Camera,
   CalendarDays,
   FileText,
   Home,
+  LogOut,
+  ShieldAlert,
   User,
 } from "lucide-react";
+import { getClientDevicePayload } from "@/lib/device";
+
+interface DeviceCheckState {
+  isDeviceMismatch: boolean;
+  isOwnedByOther: boolean;
+  deviceOwnerName: string | null;
+  deviceOwnerNik: string | null;
+  deviceMismatchNote: string | null;
+}
 
 const tabOrder = ["/m", "/m/riwayat", "/m/absen", "/m/izin", "/m/profil"];
 
@@ -33,10 +45,48 @@ export default function MobileLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [prevPath, setPrevPath] = useState(pathname);
   const [slideDir, setSlideDir] = useState<"forward" | "backward" | "none">(
     "none"
   );
+  const [deviceCheck, setDeviceCheck] = useState<DeviceCheckState | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const device = await getClientDevicePayload();
+        const res = await fetch("/api/employee/device-check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ device }),
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (active) {
+          setDeviceCheck(json);
+        }
+      } catch {
+        // Abaikan jika offline sementara
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
+
+  async function handleForceLogout() {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   if (pathname !== prevPath) {
     const prevIdx = getTabIndex(prevPath);
@@ -108,8 +158,72 @@ export default function MobileLayout({
         </div>
 
         <main key={pathname} className={`relative z-10 flex-1 ${slideClass}`}>
+          {deviceCheck?.isDeviceMismatch && !deviceCheck.isOwnedByOther && (
+            <div className="px-4 pt-3">
+              <div className="rounded-2xl bg-amber-50/90 backdrop-blur-md border border-amber-200 px-3.5 py-2.5 flex items-start gap-2.5 text-[11px] text-amber-900 shadow-xs">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <p className="leading-relaxed">
+                  <span className="font-extrabold">Perangkat Berbeda:</span>{" "}
+                  Anda menggunakan perangkat yang berbeda dari HP terdaftar.
+                  Anda tetap dapat absen dan aktivitas ini tercatat di Admin.
+                </p>
+              </div>
+            </div>
+          )}
           {children}
         </main>
+
+        {/* Blocking Banner Wajib Logout jika memakai HP Karyawan Lain */}
+        {deviceCheck?.isOwnedByOther && (
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="device-owner-warning-title"
+            className="fixed inset-y-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-[80] bg-[#0b2830]/75 backdrop-blur-sm flex items-center justify-center p-5"
+          >
+            <div className="w-full rounded-[1.75rem] bg-[#fffafa] border-2 border-rose-200 shadow-2xl p-6 text-center space-y-4">
+              <div className="w-16 h-16 rounded-2xl bg-rose-100 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+                <ShieldAlert className="w-8 h-8" />
+              </div>
+
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-rose-100 text-rose-700 border border-rose-200">
+                  Akses Absensi Dibatasi
+                </span>
+                <h2
+                  id="device-owner-warning-title"
+                  className="text-lg font-extrabold text-slate-900 leading-snug"
+                >
+                  Terdeteksi Memakai Perangkat Orang Lain
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Perangkat ini sudah terdaftar dan terkunci atas nama{" "}
+                  <span className="font-extrabold text-rose-700">
+                    {deviceCheck.deviceOwnerName || "karyawan lain"}
+                  </span>
+                  {deviceCheck.deviceOwnerNik ? (
+                    <span className="font-mono font-semibold text-slate-700">
+                      {" "}
+                      ({deviceCheck.deviceOwnerNik})
+                    </span>
+                  ) : null}
+                  . Anda tidak dapat melakukan absensi di HP milik rekan kerja
+                  dan wajib keluar dari akun ini.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={handleForceLogout}
+                className="w-full py-3.5 px-5 rounded-full bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white text-sm font-extrabold shadow-lg shadow-rose-600/25 flex items-center justify-center gap-2 transition disabled:opacity-60"
+              >
+                <LogOut className="w-4 h-4" />
+                {loggingOut ? "Sedang Keluar..." : "Keluar Sekarang"}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Floating Notched Bottom Navigation Bar */}
         <nav

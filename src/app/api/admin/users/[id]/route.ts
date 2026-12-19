@@ -55,6 +55,12 @@ export async function PATCH(
     if (body.resetPassword) {
       data.passwordHash = await bcrypt.hash(String(body.resetPassword), 10);
     }
+    if (body.resetDevice === true) {
+      data.boundDeviceId = null;
+      data.boundDeviceFingerprint = null;
+      data.boundDeviceName = null;
+      data.deviceBoundAt = null;
+    }
 
     const updated = await prisma.user.update({
       where: { id: userId },
@@ -67,6 +73,9 @@ export async function PATCH(
         email: true,
         phone: true,
         companyName: true,
+        boundDeviceId: true,
+        boundDeviceName: true,
+        deviceBoundAt: true,
         isActive: true,
         positionId: true,
         siteId: true,
@@ -77,7 +86,11 @@ export async function PATCH(
       },
     });
 
-    return NextResponse.json({ user: updated });
+    const { boundDeviceId, ...safeUpdated } = updated;
+
+    return NextResponse.json({
+      user: { ...safeUpdated, hasBoundDevice: Boolean(boundDeviceId) },
+    });
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
