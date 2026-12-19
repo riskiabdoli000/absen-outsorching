@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Briefcase,
   Building2,
   ChevronDown,
+  ChevronRight,
   Clock,
+  Code2,
   KeyRound,
   LogOut,
   Mail,
@@ -347,6 +350,25 @@ export default function MobileProfilePage() {
           </div>
         </div>
       </div>
+
+      {/* Tim Pengembang */}
+      <Link
+        href="/m/pengembang"
+        className="glass-card rounded-3xl p-4 flex items-center justify-between gap-3 hover:bg-white/60 active:scale-[0.99] transition"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-8 h-8 rounded-xl bg-[#e6f7fa] text-[#007c92] flex items-center justify-center shrink-0">
+            <Code2 className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[#0f2a33]">Tim Pengembang</p>
+            <p className="text-[11px] text-[#567079] truncate">
+              Kenali pembuat &amp; pengembang aplikasi
+            </p>
+          </div>
+        </div>
+        <ChevronRight className="w-4 h-4 text-[#008fa6] shrink-0" />
+      </Link>
 
       {/* Logout */}
       <button

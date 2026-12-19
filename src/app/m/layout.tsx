@@ -23,6 +23,7 @@ const sideItems = [
 
 function getTabIndex(path: string): number {
   if (path === "/m") return 0;
+  if (path.startsWith("/m/pengembang")) return 5;
   return tabOrder.findIndex((t, idx) => idx > 0 && path.startsWith(t));
 }
 
@@ -48,8 +49,16 @@ export default function MobileLayout({
     }
   }
 
-  const isActive = (href: string) =>
-    href === "/m" ? pathname === "/m" : pathname.startsWith(href);
+  const isActive = (href: string) => {
+    if (href === "/m") return pathname === "/m";
+    if (href === "/m/profil") {
+      return (
+        pathname.startsWith("/m/profil") ||
+        pathname.startsWith("/m/pengembang")
+      );
+    }
+    return pathname.startsWith(href);
+  };
 
   const absenActive = isActive("/m/absen");
 

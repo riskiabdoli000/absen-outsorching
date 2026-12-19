@@ -6,8 +6,6 @@ import { useEffect, useState } from "react";
 import {
   BarChart3,
   CalendarClock,
-  ChevronLeft,
-  ChevronRight,
   ClipboardCheck,
   Clock,
   FileCheck2,
@@ -15,6 +13,8 @@ import {
   LogOut,
   MapPin,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   ShieldCheck,
   Users,
@@ -113,7 +113,7 @@ export default function AdminLayout({
 
         {/* Brand Header */}
         <div
-          className={`relative p-4 border-b border-white/10 flex items-center ${
+          className={`relative h-16 px-4 border-b border-white/10 flex items-center shrink-0 ${
             collapsed ? "lg:justify-center" : "justify-between"
           }`}
         >
@@ -123,7 +123,7 @@ export default function AdminLayout({
               collapsed ? "lg:justify-center" : ""
             }`}
           >
-            <div className="w-10 h-10 rounded-2xl bg-white/95 p-1.5 flex items-center justify-center shadow-[0_6px_18px_rgba(0,0,0,0.22)] ring-2 ring-[#20c5d8]/30 shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-white p-1.5 flex items-center justify-center shadow-xs ring-2 ring-[#20c5d8]/30 shrink-0">
               <img
                 src="/assets/logo-bpom.png"
                 alt="Logo BPOM"
@@ -151,21 +151,6 @@ export default function AdminLayout({
             className="lg:hidden p-1.5 rounded-xl text-cyan-200/70 hover:text-white hover:bg-white/10 transition"
           >
             <X className="w-5 h-5" />
-          </button>
-
-          {/* Desktop Collapse Button */}
-          <button
-            type="button"
-            onClick={() => setCollapsed((prev) => !prev)}
-            title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
-            aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
-            className="hidden lg:flex items-center justify-center w-7 h-7 rounded-full bg-[#133d49] hover:bg-[#009cb3] text-cyan-100 border border-white/15 shadow-md transition-all duration-200 absolute -right-3.5 top-6 z-20"
-          >
-            {collapsed ? (
-              <ChevronRight className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronLeft className="w-3.5 h-3.5" />
-            )}
           </button>
         </div>
 
@@ -281,6 +266,20 @@ export default function AdminLayout({
               className="lg:hidden p-2 rounded-xl bg-[#f4fafc] border border-[#bfeaf2] text-[#006b7f] hover:bg-[#e6f7fa] transition"
             >
               <Menu className="w-5 h-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCollapsed((prev) => !prev)}
+              title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
+              aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
+              className="hidden lg:inline-flex items-center justify-center p-2 rounded-xl bg-[#f4fafc] border border-[#bfeaf2] text-[#006b7f] hover:bg-[#e6f7fa] active:scale-95 transition"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
             </button>
 
             <div className="min-w-0">
