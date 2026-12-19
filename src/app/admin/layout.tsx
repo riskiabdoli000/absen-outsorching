@@ -15,6 +15,7 @@ import {
   LogOut,
   MapPin,
   Menu,
+  Settings,
   ShieldCheck,
   Users,
   X,
@@ -29,6 +30,7 @@ const menuItems = [
   { href: "/admin/shift", label: "Jabatan & Shift", icon: CalendarClock },
   { href: "/admin/izin", label: "Approval Izin", icon: FileCheck2 },
   { href: "/admin/laporan", label: "Laporan Bulanan", icon: BarChart3 },
+  { href: "/admin/pengaturan", label: "Pengaturan", icon: Settings },
 ];
 
 export default function AdminLayout({
@@ -91,60 +93,23 @@ export default function AdminLayout({
     ) ?? menuItems[0];
 
   return (
-    <div className="min-h-screen bg-[#e9f7fa] text-[#0f2a33] flex relative overflow-x-clip">
-      {/* Ultra-Soft Cyan-Teal Ambient Radial Mists (matching /m/* theme) */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 pointer-events-none overflow-hidden z-0"
-      >
-        <div
-          className="absolute -top-36 left-48 w-[540px] h-[540px]"
-          style={{
-            background:
-              "radial-gradient(circle, rgba(6, 182, 212, 0.18) 0%, rgba(6, 182, 212, 0.05) 45%, transparent 72%)",
-          }}
-        />
-        <div
-          className="absolute top-1/4 -right-32 w-[560px] h-[560px]"
-          style={{
-            background:
-              "radial-gradient(circle, rgba(34, 211, 238, 0.18) 0%, rgba(0, 156, 179, 0.05) 48%, transparent 74%)",
-          }}
-        />
-        <div
-          className="absolute -bottom-36 left-1/3 w-[520px] h-[520px]"
-          style={{
-            background:
-              "radial-gradient(circle, rgba(0, 156, 179, 0.15) 0%, rgba(165, 243, 252, 0.06) 45%, transparent 72%)",
-          }}
-        />
-      </div>
-
+    <div className="min-h-screen bg-[#eef7fa] text-[#0f2a33] flex relative overflow-x-clip">
       {/* Backdrop Mobile Drawer */}
       {sidebarOpen && (
         <div
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 bg-[#0b2830]/55 backdrop-blur-xs z-40 lg:hidden transition-opacity"
+          className="fixed inset-0 bg-[#0b2830]/55 z-40 lg:hidden transition-opacity"
         />
       )}
 
       {/* Sidebar Desktop & Mobile Drawer */}
       <aside
-        className={`fixed lg:sticky top-0 inset-y-0 left-0 z-50 h-screen shrink-0 bg-gradient-to-b from-[#0b2830] via-[#0d333d] to-[#082027] text-slate-100 flex flex-col border-r border-white/10 shadow-[8px_0_32px_rgba(8,40,48,0.18)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`fixed lg:sticky top-0 inset-y-0 left-0 z-50 h-screen shrink-0 bg-[#0b2830] text-slate-100 flex flex-col border-r border-[#143d48] shadow-lg transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           collapsed ? "lg:w-[86px]" : "lg:w-72"
         } w-72 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
-        {/* Subtle top cyan glow inside sidebar */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -left-16 w-56 h-56 rounded-full"
-          style={{
-            background:
-              "radial-gradient(circle, rgba(32, 197, 216, 0.2) 0%, transparent 70%)",
-          }}
-        />
 
         {/* Brand Header */}
         <div
@@ -234,7 +199,7 @@ export default function AdminLayout({
                   collapsed ? "lg:justify-center lg:px-0" : ""
                 } ${
                   active
-                    ? "bg-gradient-to-r from-[#006b7f] via-[#009cb3] to-[#1abbd0] text-white shadow-[0_10px_24px_rgba(0,156,179,0.34)]"
+                    ? "bg-[#008fa6] text-white shadow-sm"
                     : "text-[#b6d7de] hover:bg-white/[0.08] hover:text-white hover:translate-x-0.5"
                 }`}
               >
@@ -307,13 +272,13 @@ export default function AdminLayout({
 
       {/* Main Content Area */}
       <div className="relative z-10 flex-1 flex flex-col min-w-0">
-        <header className="bg-white/65 backdrop-blur-xl border-b border-white/85 shadow-[0_4px_24px_rgba(8,76,92,0.05)] px-4 lg:px-8 h-16 flex items-center justify-between gap-4 sticky top-0 z-30">
+        <header className="bg-white border-b border-[#d4ecf2] shadow-2xs px-4 lg:px-8 h-16 flex items-center justify-between gap-4 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label="Buka menu navigasi"
-              className="lg:hidden p-2 rounded-xl bg-white/80 border border-[#bfeaf2] text-[#006b7f] hover:bg-[#e6f7fa] transition"
+              className="lg:hidden p-2 rounded-xl bg-[#f4fafc] border border-[#bfeaf2] text-[#006b7f] hover:bg-[#e6f7fa] transition"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -335,7 +300,7 @@ export default function AdminLayout({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/80 border border-white shadow-xs">
+            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#f4fafc] border border-[#d4ecf2]">
               <Clock className="w-3.5 h-3.5 text-[#008fa6]" />
               <span className="text-[11px] font-medium text-[#567079]">
                 {wibDate || "-"}
@@ -345,9 +310,13 @@ export default function AdminLayout({
               </span>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-gradient-to-r from-[#006b7f] to-[#009cb3] text-white px-3.5 py-1.5 rounded-full shadow-sm shadow-[#007c92]/20">
+            <Link
+              href="/admin/pengaturan"
+              className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#007c92] hover:bg-[#00687a] text-white px-3.5 py-1.5 rounded-full transition"
+            >
+              <Settings className="w-3.5 h-3.5" />
               Administrator
-            </span>
+            </Link>
           </div>
         </header>
 

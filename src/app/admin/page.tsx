@@ -97,22 +97,22 @@ const RANK_STYLES: Record<
   }
 > = {
   1: {
-    card: "bg-gradient-to-br from-white/90 via-[#e6f7fa]/85 to-amber-50/60 border-[#20c5d8]/50 ring-1 ring-[#20c5d8]/30 shadow-[0_14px_34px_rgba(0,156,179,0.16)]",
-    badge: "bg-gradient-to-r from-amber-400 to-amber-500 text-white shadow-sm",
+    card: "bg-[#f2fbfd] border-[#009cb3] ring-1 ring-[#009cb3]/25 shadow-sm",
+    badge: "bg-amber-500 text-white shadow-xs",
     label: "Peringkat #1 Tercepat",
-    ring: "ring-2 ring-amber-400/70 bg-white",
+    ring: "ring-2 ring-amber-400 bg-white",
   },
   2: {
-    card: "glass-tile hover:bg-white/70 border-white/85",
-    badge: "bg-gradient-to-r from-[#006b7f] to-[#009cb3] text-white shadow-xs",
+    card: "bg-[#f4fafc] hover:bg-[#eaf6f9] border-[#cfe9ef]",
+    badge: "bg-[#007c92] text-white",
     label: "Peringkat #2",
-    ring: "ring-2 ring-[#009cb3]/45 bg-white/90",
+    ring: "ring-2 ring-[#009cb3]/45 bg-white",
   },
   3: {
-    card: "glass-tile hover:bg-white/70 border-white/85",
+    card: "bg-[#f4fafc] hover:bg-[#eaf6f9] border-[#cfe9ef]",
     badge: "bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]",
     label: "Peringkat #3",
-    ring: "ring-2 ring-[#7dd3e1]/60 bg-white/90",
+    ring: "ring-2 ring-[#7dd3e1] bg-white",
   },
 };
 
@@ -155,14 +155,14 @@ export default function AdminDashboardPage() {
 
   if (!data) {
     return (
-      <div className="glass-card p-8 rounded-3xl text-center space-y-3">
+      <div className="bg-white border border-[#d4ecf2] p-8 rounded-3xl text-center space-y-3 shadow-xs">
         <p className="text-sm font-semibold text-[#0f2a33]">
           Gagal memuat ringkasan dashboard.
         </p>
         <button
           type="button"
           onClick={() => fetchOverview(true)}
-          className="px-4 py-2 rounded-full bg-gradient-to-r from-[#006b7f] to-[#009cb3] text-white text-xs font-bold shadow-md"
+          className="px-4 py-2 rounded-full bg-[#007c92] hover:bg-[#00687a] text-white text-xs font-bold shadow-xs transition"
         >
           Muat Ulang Data
         </button>
@@ -250,21 +250,16 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="space-y-6 pb-6">
-      {/* Hero Summary Card (Cyan-Teal Glass matching /m/*) */}
-      <section className="animate-admin-up relative rounded-[1.75rem] bg-gradient-to-br from-[#006b7f]/95 via-[#009cb3]/92 to-[#20c5d8]/92 backdrop-blur-xl border border-white/35 text-white overflow-hidden shadow-[0_18px_44px_rgba(0,118,138,0.22)] p-6 lg:p-7">
-        {/* Specular highlight & soft ambient orb */}
-        <div className="absolute -right-12 -top-14 w-56 h-56 rounded-full bg-[#a5f3fc]/20 blur-2xl pointer-events-none" />
-        <div className="absolute -left-10 -bottom-16 w-48 h-48 rounded-full bg-[#06b6d4]/25 blur-2xl pointer-events-none" />
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/50 to-transparent pointer-events-none" />
-
+      {/* Hero Summary Card (Solid Cyan-Teal) */}
+      <section className="animate-admin-up relative rounded-[1.75rem] bg-[#007c92] border border-[#00687a] text-white overflow-hidden shadow-md p-6 lg:p-7">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2.5 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-white/15 backdrop-blur-md border border-white/25 px-3 py-1 rounded-full text-cyan-50">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#00687a] border border-white/20 px-3 py-1 rounded-full text-cyan-50">
                 <MapPin className="w-3.5 h-3.5" />
                 BBPOM di Palembang
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-white/15 backdrop-blur-md border border-white/25 px-3 py-1 rounded-full text-cyan-50">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-[#00687a] border border-white/20 px-3 py-1 rounded-full text-cyan-50">
                 <Sparkles className="w-3.5 h-3.5" />
                 {formatDateId(new Date(`${data.todayDate}T00:00:00+07:00`))} (
                 {data.todayDate})
@@ -283,14 +278,14 @@ export default function AdminDashboardPage() {
             <div className="pt-1 flex flex-wrap items-center gap-2.5">
               <Link
                 href="/admin/absensi"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white hover:bg-cyan-50 active:scale-[0.98] text-[#006b7f] text-xs font-extrabold shadow-md transition"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white hover:bg-[#e6f7fa] active:scale-[0.98] text-[#006b7f] text-xs font-extrabold shadow-xs transition"
               >
                 Monitoring Absensi
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
               <Link
                 href="/admin/izin"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-bold backdrop-blur-md transition"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#00687a] hover:bg-[#005868] border border-white/25 text-white text-xs font-bold transition"
               >
                 Approval Izin
                 {stats.pendingLeaves > 0 && (
@@ -303,7 +298,7 @@ export default function AdminDashboardPage() {
                 type="button"
                 onClick={() => fetchOverview(true)}
                 disabled={refreshing}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[#0b2830]/25 hover:bg-[#0b2830]/40 border border-white/20 text-white text-xs font-semibold transition disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[#0b2830]/35 hover:bg-[#0b2830]/50 border border-white/20 text-white text-xs font-semibold transition disabled:opacity-60"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -314,7 +309,7 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* Attendance Rate Mini Widget */}
-          <div className="shrink-0 bg-white/15 backdrop-blur-lg border border-white/25 rounded-3xl p-4 sm:p-5 min-w-[230px] shadow-inner">
+          <div className="shrink-0 bg-[#00687a] border border-white/20 rounded-3xl p-4 sm:p-5 min-w-[230px]">
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-100">
@@ -324,13 +319,13 @@ export default function AdminDashboardPage() {
                   {attendanceRate}%
                 </p>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center">
+              <div className="w-12 h-12 rounded-2xl bg-[#007c92] border border-white/25 flex items-center justify-center">
                 <CheckCircle2 className="w-6 h-6 text-white" />
               </div>
             </div>
-            <div className="mt-3 h-2 w-full rounded-full bg-black/15 overflow-hidden">
+            <div className="mt-3 h-2 w-full rounded-full bg-[#0b2830]/35 overflow-hidden">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-white to-cyan-200 transition-all duration-700 ease-out"
+                className="h-full rounded-full bg-white transition-all duration-700 ease-out"
                 style={{ width: `${attendanceRate}%` }}
               />
             </div>
@@ -341,7 +336,7 @@ export default function AdminDashboardPage() {
         </div>
       </section>
 
-      {/* KPI Cards (Staggered Glass Cards) */}
+      {/* KPI Cards */}
       <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
         {kpiCards.map((c, idx) => {
           const Icon = c.icon;
@@ -350,7 +345,7 @@ export default function AdminDashboardPage() {
               key={c.label}
               href={c.href}
               style={{ animationDelay: `${idx * 65}ms` }}
-              className="animate-admin-up group glass-card rounded-2xl p-4 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_14px_30px_rgba(0,118,138,0.14)]"
+              className="animate-admin-up group bg-white border border-[#d4ecf2] rounded-2xl p-4 shadow-xs transition-all duration-300 hover:-translate-y-1 hover:shadow-md"
             >
               <div className="flex items-center justify-between mb-3">
                 <div
@@ -377,11 +372,11 @@ export default function AdminDashboardPage() {
       {/* Spotlight Card: Top 3 Masuk Paling Cepat Hari Ini */}
       <section
         style={{ animationDelay: "180ms" }}
-        className="animate-admin-up glass-card rounded-3xl p-5 lg:p-6 space-y-5"
+        className="animate-admin-up bg-white border border-[#d4ecf2] shadow-xs rounded-3xl p-5 lg:p-6 space-y-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#006b7f] to-[#1abbd0] text-white flex items-center justify-center shadow-md shadow-[#007c92]/25">
+            <div className="w-11 h-11 rounded-2xl bg-[#007c92] text-white flex items-center justify-center shadow-xs">
               <Trophy className="w-5 h-5" />
             </div>
             <div>
@@ -410,7 +405,7 @@ export default function AdminDashboardPage() {
         </div>
 
         {fastestCheckIns.length === 0 ? (
-          <div className="glass-tile rounded-2xl p-8 text-center space-y-2">
+          <div className="bg-[#f4fafc] border border-[#dceff4] rounded-2xl p-8 text-center space-y-2">
             <div className="w-12 h-12 rounded-2xl bg-[#e6f7fa] text-[#008fa6] border border-[#bfeaf2] flex items-center justify-center mx-auto">
               <Clock className="w-5 h-5" />
             </div>
@@ -503,9 +498,9 @@ export default function AdminDashboardPage() {
       {/* Breakdown per Jabatan Hari Ini */}
       <section
         style={{ animationDelay: "260ms" }}
-        className="animate-admin-up glass-card rounded-3xl overflow-hidden"
+        className="animate-admin-up bg-white border border-[#d4ecf2] shadow-xs rounded-3xl overflow-hidden"
       >
-        <div className="px-6 py-4 border-b border-white/70 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4 border-b border-[#e4f2f6] flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-extrabold text-[#0f2a33]">
               Kehadiran per Jabatan Hari Ini
@@ -536,7 +531,7 @@ export default function AdminDashboardPage() {
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-[#e6f7fa]/70 text-[#0f2a33] text-[11px] uppercase tracking-wider">
+            <thead className="bg-[#eef8fb] text-[#0f2a33] text-[11px] uppercase tracking-wider">
               <tr>
                 <th className="text-left px-6 py-3.5 font-bold">Jabatan</th>
                 <th className="text-center px-4 py-3.5 font-bold">Total</th>
@@ -551,7 +546,7 @@ export default function AdminDashboardPage() {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/70">
+            <tbody className="divide-y divide-[#eef6f8]">
               {positionBreakdown.map((pos) => {
                 const pct = (val: number) =>
                   pos.total > 0 ? (val / pos.total) * 100 : 0;
@@ -563,7 +558,7 @@ export default function AdminDashboardPage() {
                 return (
                   <tr
                     key={pos.id}
-                    className="hover:bg-white/55 transition-colors"
+                    className="hover:bg-[#f4fafc] transition-colors"
                   >
                     <td className="px-6 py-3.5 font-bold text-[#0f2a33]">
                       {pos.name}
@@ -629,9 +624,9 @@ export default function AdminDashboardPage() {
         {/* Aktivitas Absen Terbaru */}
         <div
           style={{ animationDelay: "320ms" }}
-          className="animate-admin-up glass-card rounded-3xl overflow-hidden flex flex-col"
+          className="animate-admin-up bg-white border border-[#d4ecf2] shadow-xs rounded-3xl overflow-hidden flex flex-col"
         >
-          <div className="px-6 py-4 border-b border-white/70 flex items-center justify-between gap-3">
+          <div className="px-6 py-4 border-b border-[#e4f2f6] flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-extrabold text-[#0f2a33]">
                 Aktivitas Absen Terbaru
@@ -642,7 +637,7 @@ export default function AdminDashboardPage() {
             </div>
             <Link
               href="/admin/absensi"
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#007c92] hover:text-[#005868] bg-white/80 px-3 py-1.5 rounded-full border border-[#bfeaf2] transition"
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#007c92] hover:text-[#005868] bg-[#f4fafc] px-3 py-1.5 rounded-full border border-[#bfeaf2] transition"
             >
               Lihat Semua
               <ArrowRight className="w-3 h-3" />
@@ -654,7 +649,7 @@ export default function AdminDashboardPage() {
               Belum ada aktivitas absensi hari ini.
             </div>
           ) : (
-            <div className="divide-y divide-white/70 max-h-[420px] overflow-y-auto">
+            <div className="divide-y divide-[#eef6f8] max-h-[420px] overflow-y-auto">
               {recentAttendances.map((att) => {
                 const avatarSrc = getAvatarImage(
                   att.user.position?.name,
@@ -664,7 +659,7 @@ export default function AdminDashboardPage() {
                 return (
                   <div
                     key={att.id}
-                    className="px-6 py-3.5 flex items-center justify-between gap-3 hover:bg-white/55 transition-colors"
+                    className="px-6 py-3.5 flex items-center justify-between gap-3 hover:bg-[#f4fafc] transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-10 h-10 rounded-xl bg-white/90 border border-[#bfeaf2] overflow-hidden shrink-0">
@@ -720,9 +715,9 @@ export default function AdminDashboardPage() {
         <div
           id="belum-absen"
           style={{ animationDelay: "380ms" }}
-          className="animate-admin-up glass-card rounded-3xl overflow-hidden flex flex-col"
+          className="animate-admin-up bg-white border border-[#d4ecf2] shadow-xs rounded-3xl overflow-hidden flex flex-col"
         >
-          <div className="px-6 py-4 border-b border-white/70 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-6 py-4 border-b border-[#e4f2f6] flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-extrabold text-[#0f2a33]">
                 Belum Absen Hari Ini ({absentToday.length})
@@ -760,11 +755,11 @@ export default function AdminDashboardPage() {
               Tidak ditemukan karyawan dengan kata kunci &ldquo;{absentQuery}&rdquo;.
             </div>
           ) : (
-            <div className="divide-y divide-white/70 max-h-[420px] overflow-y-auto">
+            <div className="divide-y divide-[#eef6f8] max-h-[420px] overflow-y-auto">
               {filteredAbsent.map((emp) => (
                 <div
                   key={emp.id}
-                  className="px-6 py-3.5 flex items-center justify-between gap-3 hover:bg-white/55 transition-colors"
+                  className="px-6 py-3.5 flex items-center justify-between gap-3 hover:bg-[#f4fafc] transition-colors"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-extrabold text-[#0f2a33] truncate">

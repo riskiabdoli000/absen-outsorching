@@ -16,6 +16,12 @@ export async function GET(request: Request) {
   const positionId = searchParams.get("positionId");
   const status = searchParams.get("status");
   const search = searchParams.get("search")?.trim() ?? "";
+  const exportAll = searchParams.get("all") === "true";
+  const rawPage = Number(searchParams.get("page") ?? 1);
+  const rawLimit = Number(searchParams.get("limit") ?? 18);
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(100, Math.max(1, Math.floor(rawLimit)))
+    : 18;
 
   const where: Prisma.AttendanceWhereInput = {
     date: {
@@ -45,6 +51,23 @@ export async function GET(request: Request) {
     where.user = userFilter;
   }
 
+  const [totalCount, groupedStatus, dinasCount] = await Promise.all([
+    prisma.attendance.count({ where }),
+    prisma.attendance.groupBy({
+      by: ["status"],
+      where,
+      _count: { _all: true },
+    }),
+    prisma.attendance.count({
+      where: { ...where, isOutsideRadius: true },
+    }),
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / limit));
+  const page = Number.isFinite(rawPage)
+    ? Math.min(totalPages, Math.max(1, Math.floor(rawPage)))
+    : 1;
+
   const attendances = await prisma.attendance.findMany({
     where,
     include: {
@@ -60,9 +83,31 @@ export async function GET(request: Request) {
       shift: { select: { id: true, name: true, startTime: true, endTime: true } },
     },
     orderBy: [{ date: "desc" }, { checkInTime: "desc" }],
+    ...(exportAll ? {} : { skip: (page - 1) * limit, take: limit }),
   });
 
-  return NextResponse.json({ attendances });
+  let hadirCount = 0;
+  let terlambatCount = 0;
+  for (const g of groupedStatus) {
+    if (g.status === "HADIR") hadirCount = g._count._all;
+    else if (g.status === "TERLAMBAT") terlambatCount = g._count._all;
+  }
+
+  return NextResponse.json({
+    attendances,
+    pagination: {
+      page,
+      limit,
+      totalCount,
+      totalPages,
+    },
+    summary: {
+      total: totalCount,
+      hadir: hadirCount,
+      terlambat: terlambatCount,
+      dinas: dinasCount,
+    },
+  });
 }
 
 export async function POST(request: Request) {
