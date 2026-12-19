@@ -141,9 +141,9 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
   const isLogin = mode === "login";
 
   return (
-    <div className="h-dvh w-full overflow-hidden overscroll-none bg-slate-200/70 flex items-center justify-center sm:p-4">
+    <div className="h-dvh w-full overflow-hidden overscroll-none bg-[#dff2f7] flex items-center justify-center sm:p-4">
       {/* Mobile-first App Frame (Locked inside viewport, zero outer scroll) */}
-      <div className="w-full max-w-[430px] h-full sm:h-[min(760px,calc(100dvh-2rem))] bg-white sm:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col relative border border-slate-200/80">
+      <div className="w-full max-w-[430px] h-full sm:h-[min(760px,calc(100dvh-2rem))] bg-[#f3fafc] sm:rounded-[2.5rem] shadow-2xl shadow-[#007c92]/15 overflow-hidden flex flex-col relative border border-white/80">
         {/* Top Hero Image Section (Smooth percentage height transition, zero text reflow) */}
         <div
           className={`relative bg-slate-900 flex flex-col items-center justify-center px-6 shrink-0 transition-[height] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -200,19 +200,37 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
           </div>
         </div>
 
-        {/* Bottom Curved White Sheet */}
-        <div className="relative flex-1 min-h-0 bg-white flex flex-col">
+        {/* Bottom Curved Sheet */}
+        <div className="relative flex-1 min-h-0 bg-[#f3fafc] flex flex-col">
           {/* Smooth Convex Dome Curve */}
           <svg
             viewBox="0 0 430 40"
             preserveAspectRatio="none"
-            className="absolute -top-8 left-0 w-full h-9 text-white fill-current pointer-events-none z-10"
+            className="absolute -top-8 left-0 w-full h-9 text-[#f3fafc] fill-current pointer-events-none z-10"
           >
             <path d="M0,40 C120,0 310,0 430,40 L430,40 L0,40 Z" />
           </svg>
 
+          {/* Subtle Cyan-Teal Ambient Mist */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 -right-20 w-72 h-72 rounded-full opacity-55"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(26,187,208,0.22) 0%, rgba(26,187,208,0) 70%)",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-4 -left-24 w-64 h-64 rounded-full opacity-50"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(0,143,166,0.16) 0%, rgba(0,143,166,0) 70%)",
+            }}
+          />
+
           {/* Sheet Content Area */}
-          <div className="relative flex-1 min-h-0 overflow-hidden px-6 pt-1 pb-5 flex flex-col justify-between">
+          <div className="relative z-10 flex-1 min-h-0 overflow-hidden px-6 pt-1 pb-5 flex flex-col justify-between">
             {/* PANEL 1: WELCOME CONTENT */}
             <div
               aria-hidden={isLogin}
@@ -223,13 +241,13 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
               }`}
             >
               <div>
-                <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
+                <h1 className="text-3xl font-extrabold tracking-tight text-[#0f2a33]">
                   WELCOME
                 </h1>
-                <p className="text-sm text-slate-500 mt-2.5 leading-relaxed max-w-[290px] mx-auto">
+                <p className="text-sm text-[#567079] mt-2.5 leading-relaxed max-w-[290px] mx-auto">
                   Catat kehadiran lebih mudah dan akurat
                   <br />
-                  <span className="font-semibold text-teal-700">
+                  <span className="font-semibold text-[#007c92]">
                     PT Dapensi Trio Usaha
                   </span>{" "}
                   &bull; BBPOM Palembang
@@ -239,7 +257,7 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
                   <button
                     type="button"
                     onClick={() => switchMode("login")}
-                    className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-teal-700 to-emerald-700 hover:from-teal-800 hover:to-emerald-800 active:scale-[0.98] text-white font-semibold text-sm shadow-lg shadow-teal-900/20 transition"
+                    className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-[#006b7f] via-[#009cb3] to-[#1abbd0] hover:from-[#005868] hover:to-[#008fa6] active:scale-[0.98] text-white font-semibold text-sm shadow-lg shadow-[#007c92]/25 transition"
                   >
                     Login
                   </button>
@@ -247,9 +265,9 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
                   <button
                     type="button"
                     onClick={() => setShowGuide(true)}
-                    className="w-full py-3.5 px-6 rounded-full bg-white hover:bg-teal-50/70 active:scale-[0.98] text-teal-900 font-semibold text-sm border border-teal-200/80 shadow-xs transition flex items-center justify-center gap-1.5"
+                    className="w-full py-3.5 px-6 rounded-full bg-white/85 hover:bg-[#e6f7fa] active:scale-[0.98] text-[#006b7f] font-semibold text-sm border border-[#bfeaf2] shadow-xs transition flex items-center justify-center gap-1.5"
                   >
-                    <HelpCircle className="w-4 h-4 text-teal-600" />
+                    <HelpCircle className="w-4 h-4 text-[#008fa6]" />
                     Panduan Akun
                   </button>
                 </div>
@@ -266,10 +284,10 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
               }`}
             >
               <div className="text-center mb-4">
-                <h1 className="text-xl font-extrabold text-slate-900">
+                <h1 className="text-xl font-extrabold text-[#0f2a33]">
                   Masuk ke Akun
                 </h1>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-[#567079] mt-1">
                   Masukkan NIK (16 digit) atau Email yang terdaftar
                 </p>
               </div>
@@ -282,11 +300,11 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
 
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5 ml-1">
+                  <label className="block text-xs font-semibold text-[#0f2a33] mb-1.5 ml-1">
                     NIK atau Email
                   </label>
                   <div className="relative">
-                    <UserCheck className="w-4 h-4 text-teal-600/80 absolute left-4 top-1/2 -translate-y-1/2" />
+                    <UserCheck className="w-4 h-4 text-[#008fa6] absolute left-4 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={identifier}
@@ -295,17 +313,17 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
                       required
                       autoComplete="username"
                       tabIndex={isLogin ? 0 : -1}
-                      className="w-full pl-11 pr-4 py-3 rounded-2xl border border-slate-200 bg-slate-50/80 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:bg-white transition"
+                      className="w-full pl-11 pr-4 py-3 rounded-2xl border border-[#bfeaf2]/80 bg-white/80 text-sm text-[#0f2a33] placeholder:text-[#567079]/60 focus:outline-none focus:ring-2 focus:ring-[#008fa6]/20 focus:border-[#008fa6] focus:bg-white transition"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5 ml-1">
+                  <label className="block text-xs font-semibold text-[#0f2a33] mb-1.5 ml-1">
                     Kata Sandi
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-teal-600/80 absolute left-4 top-1/2 -translate-y-1/2" />
+                    <Lock className="w-4 h-4 text-[#008fa6] absolute left-4 top-1/2 -translate-y-1/2" />
                     <input
                       type={showPassword ? "text" : "password"}
                       value={password}
@@ -314,13 +332,13 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
                       required
                       autoComplete="current-password"
                       tabIndex={isLogin ? 0 : -1}
-                      className="w-full pl-11 pr-12 py-3 rounded-2xl border border-slate-200 bg-slate-50/80 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:bg-white transition"
+                      className="w-full pl-11 pr-12 py-3 rounded-2xl border border-[#bfeaf2]/80 bg-white/80 text-sm text-[#0f2a33] placeholder:text-[#567079]/60 focus:outline-none focus:ring-2 focus:ring-[#008fa6]/20 focus:border-[#008fa6] focus:bg-white transition"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       tabIndex={isLogin ? 0 : -1}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-teal-700 p-1.5"
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#567079]/70 hover:text-[#007c92] p-1.5"
                       aria-label="Lihat kata sandi"
                     >
                       {showPassword ? (
@@ -336,7 +354,7 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
                   type="submit"
                   disabled={loading}
                   tabIndex={isLogin ? 0 : -1}
-                  className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-teal-700 to-emerald-700 hover:from-teal-800 hover:to-emerald-800 active:scale-[0.98] text-white font-semibold text-sm shadow-lg shadow-teal-900/20 flex items-center justify-center gap-2 transition disabled:opacity-60"
+                  className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-[#006b7f] via-[#009cb3] to-[#1abbd0] hover:from-[#005868] hover:to-[#008fa6] active:scale-[0.98] text-white font-semibold text-sm shadow-lg shadow-[#007c92]/25 flex items-center justify-center gap-2 transition disabled:opacity-60"
                 >
                   <LogIn className="w-4 h-4" />
                   {loading ? "Memverifikasi..." : "Masuk Sekarang"}
@@ -344,18 +362,18 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
               </form>
 
               {/* Info Akun Uji Coba (Collapsible) */}
-              <div className="mt-4 pt-3 border-t border-slate-100">
+              <div className="mt-4 pt-3 border-t border-[#bfeaf2]/60">
                 <button
                   type="button"
                   onClick={() => setShowHelper((prev) => !prev)}
                   tabIndex={isLogin ? 0 : -1}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 transition"
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white/75 hover:bg-[#e6f7fa]/80 border border-[#bfeaf2]/50 text-xs font-semibold text-[#0f2a33] transition"
                 >
                   <span className="flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-teal-600" />
+                    <ShieldCheck className="w-4 h-4 text-[#008fa6]" />
                     Akun Awal (Testing)
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[#567079]">
                     {showHelper ? "Tutup" : "Pilih Akun"}
                     {showHelper ? (
                       <ChevronUp className="w-3.5 h-3.5" />
@@ -388,7 +406,7 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
               </div>
             </div>
 
-            <p className="text-center text-[11px] text-slate-400 pt-3 shrink-0">
+            <p className="text-center text-[11px] text-[#567079]/75 pt-3 shrink-0">
               &copy; {new Date().getFullYear()} PT Dapensi Trio Usaha
             </p>
           </div>
@@ -397,16 +415,16 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
 
       {/* Modal Panduan Singkat */}
       {showGuide && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-[380px] w-full p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-[#0b2830]/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-[#f3fafc]/95 backdrop-blur-md border border-white rounded-3xl max-w-[380px] w-full p-6 space-y-4 shadow-2xl shadow-[#007c92]/20">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-bold text-[#0f2a33]">
                 Panduan Masuk Aplikasi
               </h3>
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                className="p-1.5 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200"
+                className="p-1.5 rounded-full bg-white text-[#567079] hover:bg-[#e6f7fa] border border-[#bfeaf2]/60"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -437,7 +455,7 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
             <button
               type="button"
               onClick={() => switchMode("login")}
-              className="w-full py-3 rounded-full bg-gradient-to-r from-teal-700 to-emerald-700 hover:from-teal-800 hover:to-emerald-800 text-white text-center text-xs font-bold shadow-md shadow-teal-900/15 transition"
+              className="w-full py-3 rounded-full bg-gradient-to-r from-[#006b7f] via-[#009cb3] to-[#1abbd0] hover:from-[#005868] hover:to-[#008fa6] text-white text-center text-xs font-bold shadow-md shadow-[#007c92]/20 transition"
             >
               Lanjut ke Halaman Login
             </button>

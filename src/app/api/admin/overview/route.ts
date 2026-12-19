@@ -28,11 +28,13 @@ export async function GET() {
               id: true,
               nik: true,
               name: true,
+              role: true,
+              gender: true,
               position: { select: { name: true } },
             },
           },
           site: { select: { name: true } },
-          shift: { select: { name: true } },
+          shift: { select: { name: true, startTime: true, endTime: true } },
         },
         orderBy: { updatedAt: "desc" },
       }),
@@ -110,6 +112,35 @@ export async function GET() {
       site: e.site?.name ?? "-",
     }));
 
+  // Top 3 karyawan outsourcing yang masuk paling cepat hari ini
+  const fastestCheckIns = todayAttendances
+    .filter(
+      (att) =>
+        att.user.role === "OUTSOURCING" &&
+        att.checkInTime !== null &&
+        (att.status === "HADIR" || att.status === "TERLAMBAT")
+    )
+    .sort((a, b) => {
+      const timeA = a.checkInTime ? new Date(a.checkInTime).getTime() : Infinity;
+      const timeB = b.checkInTime ? new Date(b.checkInTime).getTime() : Infinity;
+      return timeA - timeB;
+    })
+    .slice(0, 3)
+    .map((att, index) => ({
+      rank: index + 1,
+      id: att.id,
+      userId: att.user.id,
+      nik: att.user.nik,
+      name: att.user.name,
+      gender: att.user.gender,
+      position: att.user.position?.name ?? "-",
+      shiftName: att.shift?.name ?? "-",
+      shiftStartTime: att.shift?.startTime ?? null,
+      checkInTime: att.checkInTime,
+      status: att.status,
+      isOutsideRadius: att.isOutsideRadius,
+    }));
+
   return NextResponse.json({
     todayDate: getWibDateString(now),
     stats: {
@@ -120,6 +151,7 @@ export async function GET() {
       belumAbsen: belumAbsenCount,
       pendingLeaves: pendingLeavesCount,
     },
+    fastestCheckIns,
     positionBreakdown,
     recentAttendances: todayAttendances.slice(0, 12),
     absentToday,
