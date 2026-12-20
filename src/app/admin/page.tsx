@@ -54,6 +54,7 @@ interface OverviewData {
     hadir: number;
     terlambat: number;
     izin: number;
+    libur?: number;
     belumAbsen: number;
   }>;
   recentAttendances: Array<{
@@ -582,7 +583,14 @@ export default function AdminDashboardPage() {
                     className="hover:bg-[#f4fafc] transition-colors"
                   >
                     <td className="px-6 py-3.5 font-bold text-[#0f2a33]">
-                      {pos.name}
+                      <div className="flex items-center gap-2">
+                        <span>{pos.name}</span>
+                        {(pos.libur ?? 0) > 0 && (
+                          <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                            Libur ({pos.libur})
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-3.5 text-center font-extrabold text-[#0f2a33] tabular-nums">
                       {pos.total}
@@ -600,37 +608,43 @@ export default function AdminDashboardPage() {
                       {pos.belumAbsen}
                     </td>
                     <td className="px-6 py-3.5">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex-1 h-2.5 rounded-full bg-slate-200/70 overflow-hidden flex">
-                          {pos.hadir > 0 && (
-                            <div
-                              className="h-full bg-emerald-500 transition-all duration-500"
-                              style={{ width: `${pct(pos.hadir)}%` }}
-                            />
-                          )}
-                          {pos.terlambat > 0 && (
-                            <div
-                              className="h-full bg-amber-400 transition-all duration-500"
-                              style={{ width: `${pct(pos.terlambat)}%` }}
-                            />
-                          )}
-                          {pos.izin > 0 && (
-                            <div
-                              className="h-full bg-sky-400 transition-all duration-500"
-                              style={{ width: `${pct(pos.izin)}%` }}
-                            />
-                          )}
-                          {pos.belumAbsen > 0 && (
-                            <div
-                              className="h-full bg-rose-300/80 transition-all duration-500"
-                              style={{ width: `${pct(pos.belumAbsen)}%` }}
-                            />
-                          )}
-                        </div>
-                        <span className="text-xs font-extrabold text-[#007c92] w-10 text-right tabular-nums">
-                          {presentPct}%
+                      {(pos.libur ?? 0) >= pos.total && pos.total > 0 ? (
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#e6f7fa] border border-[#bfeaf2] text-[11px] font-bold text-[#006b7f]">
+                          Jadwal Libur Rutin
                         </span>
-                      </div>
+                      ) : (
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex-1 h-2.5 rounded-full bg-slate-200/70 overflow-hidden flex">
+                            {pos.hadir > 0 && (
+                              <div
+                                className="h-full bg-emerald-500 transition-all duration-500"
+                                style={{ width: `${pct(pos.hadir)}%` }}
+                              />
+                            )}
+                            {pos.terlambat > 0 && (
+                              <div
+                                className="h-full bg-amber-400 transition-all duration-500"
+                                style={{ width: `${pct(pos.terlambat)}%` }}
+                              />
+                            )}
+                            {pos.izin > 0 && (
+                              <div
+                                className="h-full bg-sky-400 transition-all duration-500"
+                                style={{ width: `${pct(pos.izin)}%` }}
+                              />
+                            )}
+                            {pos.belumAbsen > 0 && (
+                              <div
+                                className="h-full bg-rose-300/80 transition-all duration-500"
+                                style={{ width: `${pct(pos.belumAbsen)}%` }}
+                              />
+                            )}
+                          </div>
+                          <span className="text-xs font-extrabold text-[#007c92] w-10 text-right tabular-nums">
+                            {presentPct}%
+                          </span>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );

@@ -9,6 +9,7 @@ import {
   parseDateOnly,
 } from "@/lib/time";
 import { formatWfhDaysLabel, isWfhScheduledToday } from "@/lib/wfh";
+import { getPositionHolidayToday } from "@/lib/holidays";
 
 export async function GET() {
   const session = await getSession();
@@ -32,6 +33,7 @@ export async function GET() {
           name: true,
           allowOutsideRadius: true,
           wfhDays: true,
+          offDays: true,
         },
       },
       site: {
@@ -210,7 +212,9 @@ export async function GET() {
     });
   }
 
-  const isWfhAllowedToday = isWfhScheduledToday(user.position?.wfhDays, now);
+  const holidayInfo = getPositionHolidayToday(user.position?.offDays, now);
+  const isWfhAllowedToday =
+    !holidayInfo.isHoliday && isWfhScheduledToday(user.position?.wfhDays, now);
   const wfhScheduleLabel = formatWfhDaysLabel(user.position?.wfhDays);
 
   return NextResponse.json({
@@ -218,6 +222,10 @@ export async function GET() {
     availableShifts,
     isWfhAllowedToday,
     wfhScheduleLabel,
+    isHolidayToday: holidayInfo.isHoliday,
+    holidayReason: holidayInfo.reason,
+    offDaysLabel: holidayInfo.scheduleLabel,
+    todayDayName: holidayInfo.todayDayName,
     todayDate: wibStr,
     activeAttendance,
     monthlySummary: {

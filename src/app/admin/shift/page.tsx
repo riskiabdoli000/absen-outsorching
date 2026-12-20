@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Briefcase,
   CalendarClock,
+  CalendarOff,
   CheckCircle2,
   Clock,
   Edit2,
@@ -40,6 +41,7 @@ interface PositionRow {
   name: string;
   allowOutsideRadius: boolean;
   wfhDays: string | null;
+  offDays: string | null;
   description: string | null;
   _count: { users: number };
 }
@@ -97,13 +99,15 @@ export default function AdminShiftAndPositionPage() {
     description: "",
     allowOutsideRadius: false,
     wfhDays: [] as number[],
+    offDays: [] as number[],
   });
   const [posError, setPosError] = useState<string | null>(null);
   const [savingPos, setSavingPos] = useState(false);
 
-  // Quick WFH scheduler card state
+  // Quick WFH & Holiday scheduler card state
   const [wfhPosId, setWfhPosId] = useState<number | "">("");
   const [wfhSelectedDays, setWfhSelectedDays] = useState<number[]>([]);
+  const [offSelectedDays, setOffSelectedDays] = useState<number[]>([]);
   const [savingWfh, setSavingWfh] = useState(false);
   const [wfhToast, setWfhToast] = useState<string | null>(null);
 
@@ -152,6 +156,7 @@ export default function AdminShiftAndPositionPage() {
   useEffect(() => {
     const target = positions.find((p) => p.id === wfhPosId);
     setWfhSelectedDays(parseWfhDays(target?.wfhDays));
+    setOffSelectedDays(parseWfhDays(target?.offDays));
   }, [wfhPosId, positions]);
 
   function toggleDay(dayVal: number, list: number[]): number[] {
@@ -168,12 +173,15 @@ export default function AdminShiftAndPositionPage() {
       const res = await fetch(`/api/admin/positions/${wfhPosId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ wfhDays: wfhSelectedDays }),
+        body: JSON.stringify({
+          wfhDays: wfhSelectedDays,
+          offDays: offSelectedDays,
+        }),
       });
       if (res.ok) {
         const posName =
           positions.find((p) => p.id === wfhPosId)?.name ?? "Jabatan";
-        setWfhToast(`Jadwal WFH untuk ${posName} berhasil disimpan.`);
+        setWfhToast(`Jadwal WFH & Libur untuk ${posName} berhasil disimpan.`);
         await loadAll(true);
         setTimeout(() => setWfhToast(null), 2800);
       }
@@ -322,6 +330,7 @@ export default function AdminShiftAndPositionPage() {
                     description: "",
                     allowOutsideRadius: false,
                     wfhDays: [],
+                    offDays: [],
                   });
                   setPosModal(true);
                 }}
@@ -525,7 +534,7 @@ export default function AdminShiftAndPositionPage() {
         )}
       </section>
 
-      {/* Section Pengaturan Jadwal WFH */}
+      {/* Section Pengaturan Jadwal WFH & Hari Libur */}
       <section
         style={{ animationDelay: "140ms" }}
         className="animate-admin-up bg-white border border-[#d4ecf2] shadow-xs rounded-3xl p-5 lg:p-6 space-y-4"
@@ -537,12 +546,11 @@ export default function AdminShiftAndPositionPage() {
             </div>
             <div>
               <h2 className="text-base font-extrabold text-[#0f2a33]">
-                Pengaturan Jadwal WFH (Work From Home)
+                Pengaturan Jadwal WFH &amp; Hari Libur Jabatan
               </h2>
               <p className="text-xs text-[#567079]">
-                Tentukan jabatan mana yang diperbolehkan memilih absen WFH di
-                luar area BBPOM Palembang pada hari tertentu (contoh: Front
-                Office hari Jumat)
+                Atur hari WFH dan hari libur rutin per jabatan (contoh: Front
+                Office WFH hari Jumat dan libur hari Sabtu &amp; Minggu)
               </p>
             </div>
           </div>
@@ -556,7 +564,7 @@ export default function AdminShiftAndPositionPage() {
         </div>
 
         <div className="bg-[#f4fafc] border border-[#dceff4] rounded-2xl p-4 grid lg:grid-cols-12 gap-4 items-center">
-          <div className="lg:col-span-4">
+          <div className="lg:col-span-3">
             <label className="block text-[11px] font-bold text-[#0f2a33] mb-1.5">
               Pilih Jabatan
             </label>
@@ -575,30 +583,59 @@ export default function AdminShiftAndPositionPage() {
             </select>
           </div>
 
-          <div className="lg:col-span-6">
-            <label className="block text-[11px] font-bold text-[#0f2a33] mb-1.5">
-              Hari Diizinkan WFH
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {WFH_DAY_OPTIONS.map((d) => {
-                const active = wfhSelectedDays.includes(d.value);
-                return (
-                  <button
-                    key={d.value}
-                    type="button"
-                    onClick={() =>
-                      setWfhSelectedDays((prev) => toggleDay(d.value, prev))
-                    }
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
-                      active
-                        ? "bg-[#007c92] text-white border-[#007c92] shadow-2xs"
-                        : "bg-white text-[#567079] border-[#bfeaf2] hover:bg-[#e6f7fa] hover:text-[#006b7f]"
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                );
-              })}
+          <div className="lg:col-span-7 space-y-3">
+            <div>
+              <label className="block text-[11px] font-bold text-[#0f2a33] mb-1.5">
+                Hari Diizinkan WFH (Work From Home)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {WFH_DAY_OPTIONS.map((d) => {
+                  const active = wfhSelectedDays.includes(d.value);
+                  return (
+                    <button
+                      key={`wfh-${d.value}`}
+                      type="button"
+                      onClick={() =>
+                        setWfhSelectedDays((prev) => toggleDay(d.value, prev))
+                      }
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                        active
+                          ? "bg-[#007c92] text-white border-[#007c92] shadow-2xs"
+                          : "bg-white text-[#567079] border-[#bfeaf2] hover:bg-[#e6f7fa] hover:text-[#006b7f]"
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-[#0f2a33] mb-1.5">
+                Hari Libur Rutin (Otomatis Tidak Perlu Absen)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {WFH_DAY_OPTIONS.map((d) => {
+                  const active = offSelectedDays.includes(d.value);
+                  return (
+                    <button
+                      key={`off-${d.value}`}
+                      type="button"
+                      onClick={() =>
+                        setOffSelectedDays((prev) => toggleDay(d.value, prev))
+                      }
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                        active
+                          ? "bg-rose-600 text-white border-rose-600 shadow-2xs"
+                          : "bg-white text-[#567079] border-[#bfeaf2] hover:bg-rose-50 hover:text-rose-700"
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -609,7 +646,7 @@ export default function AdminShiftAndPositionPage() {
               onClick={saveWfhSchedule}
               className="w-full lg:w-auto px-5 py-2.5 rounded-full bg-[#007c92] hover:bg-[#00687a] text-white text-xs font-extrabold shadow-xs transition disabled:opacity-50 whitespace-nowrap"
             >
-              {savingWfh ? "Menyimpan..." : "Simpan WFH"}
+              {savingWfh ? "Menyimpan..." : "Simpan Jadwal"}
             </button>
           </div>
         </div>
@@ -646,6 +683,7 @@ export default function AdminShiftAndPositionPage() {
                 description: "",
                 allowOutsideRadius: false,
                 wfhDays: [],
+                offDays: [],
               });
               setPosModal(true);
             }}
@@ -671,6 +709,9 @@ export default function AdminShiftAndPositionPage() {
                   Jadwal WFH
                 </th>
                 <th className="text-center px-4 py-3.5 font-bold">
+                  Hari Libur
+                </th>
+                <th className="text-center px-4 py-3.5 font-bold">
                   Jumlah Karyawan
                 </th>
                 <th className="text-center px-5 py-3.5 font-bold">Aksi</th>
@@ -679,7 +720,7 @@ export default function AdminShiftAndPositionPage() {
             <tbody className="divide-y divide-[#eef6f8]">
               {positions.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-[#567079]">
+                  <td colSpan={7} className="p-8 text-center text-[#567079]">
                     Belum ada master jabatan terdaftar.
                   </td>
                 </tr>
@@ -732,6 +773,18 @@ export default function AdminShiftAndPositionPage() {
                         </span>
                       )}
                     </td>
+                    <td className="px-4 py-3.5 text-center">
+                      {parseWfhDays(p.offDays).length > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200">
+                          <CalendarOff className="w-3 h-3" />
+                          {formatWfhDaysLabel(p.offDays)}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-[#567079]">
+                          Ikut Shift
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-3.5 text-center font-extrabold text-[#007c92] tabular-nums">
                       {p._count.users}
                     </td>
@@ -747,6 +800,7 @@ export default function AdminShiftAndPositionPage() {
                               description: p.description ?? "",
                               allowOutsideRadius: p.allowOutsideRadius,
                               wfhDays: parseWfhDays(p.wfhDays),
+                              offDays: parseWfhDays(p.offDays),
                             });
                             setPosModal(true);
                           }}
@@ -984,7 +1038,7 @@ export default function AdminShiftAndPositionPage() {
                   const active = posForm.wfhDays.includes(d.value);
                   return (
                     <button
-                      key={d.value}
+                      key={`modal-wfh-${d.value}`}
                       type="button"
                       onClick={() =>
                         setPosForm((prev) => ({
@@ -996,6 +1050,36 @@ export default function AdminShiftAndPositionPage() {
                         active
                           ? "bg-[#007c92] text-white border-[#007c92]"
                           : "bg-white text-[#567079] border-[#bfeaf2] hover:bg-[#e6f7fa]"
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-bold text-[#0f2a33] mb-1.5">
+                Hari Libur Rutin (Tidak Perlu Absen)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {WFH_DAY_OPTIONS.map((d) => {
+                  const active = posForm.offDays.includes(d.value);
+                  return (
+                    <button
+                      key={`modal-off-${d.value}`}
+                      type="button"
+                      onClick={() =>
+                        setPosForm((prev) => ({
+                          ...prev,
+                          offDays: toggleDay(d.value, prev.offDays),
+                        }))
+                      }
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                        active
+                          ? "bg-rose-600 text-white border-rose-600"
+                          : "bg-white text-[#567079] border-[#bfeaf2] hover:bg-rose-50"
                       }`}
                     >
                       {d.label}

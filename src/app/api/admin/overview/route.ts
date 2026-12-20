@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-guard";
+import { ensureAutoAlphaSynced } from "@/lib/auto-alpha";
 import { prisma } from "@/lib/prisma";
 import { getTodayDateOnly, getWibDateString } from "@/lib/time";
+import { isOffDayScheduledToday } from "@/lib/wfh";
 
 export async function GET() {
   const auth = await requireAdmin();
   if (auth.errorResponse) return auth.errorResponse;
+
+  await ensureAutoAlphaSynced();
 
   const now = new Date();
   const todayDate = getTodayDateOnly(now);
@@ -15,7 +19,7 @@ export async function GET() {
       prisma.user.findMany({
         where: { role: "OUTSOURCING", isActive: true },
         include: {
-          position: { select: { id: true, name: true } },
+          position: { select: { id: true, name: true, offDays: true } },
           site: { select: { id: true, name: true } },
           shift: { select: { id: true, name: true, startTime: true, endTime: true } },
         },
@@ -52,6 +56,16 @@ export async function GET() {
 
   const attByUser = new Map(todayAttendances.map((a) => [a.userId, a]));
 
+  const isHolidayForEmployee = (emp: (typeof employees)[number]) =>
+    isOffDayScheduledToday(emp.position?.offDays, now);
+
+  let liburCount = 0;
+  for (const emp of employees) {
+    if (!attByUser.has(emp.id) && isHolidayForEmployee(emp)) {
+      liburCount++;
+    }
+  }
+
   for (const att of todayAttendances) {
     if (att.isDeviceMismatch) deviceMismatchCount++;
     if (att.status === "HADIR") hadirCount++;
@@ -67,7 +81,7 @@ export async function GET() {
 
   const belumAbsenCount = Math.max(
     0,
-    employees.length - (hadirCount + terlambatCount + izinCount)
+    employees.length - (hadirCount + terlambatCount + izinCount + liburCount)
   );
 
   // Breakdown per jabatan
@@ -76,10 +90,14 @@ export async function GET() {
     let posHadir = 0;
     let posTerlambat = 0;
     let posIzin = 0;
+    let posLibur = 0;
 
     for (const emp of posEmployees) {
       const att = attByUser.get(emp.id);
-      if (!att) continue;
+      if (!att) {
+        if (isHolidayForEmployee(emp)) posLibur++;
+        continue;
+      }
       if (att.status === "HADIR") posHadir++;
       else if (att.status === "TERLAMBAT") posTerlambat++;
       else if (
@@ -98,16 +116,17 @@ export async function GET() {
       hadir: posHadir,
       terlambat: posTerlambat,
       izin: posIzin,
+      libur: posLibur,
       belumAbsen: Math.max(
         0,
-        posEmployees.length - (posHadir + posTerlambat + posIzin)
+        posEmployees.length - (posHadir + posTerlambat + posIzin + posLibur)
       ),
     };
   });
 
-  // Daftar karyawan yang belum absen hari ini
+  // Daftar karyawan yang belum absen hari ini (kecuali yang sedang jadwal libur rutin)
   const absentToday = employees
-    .filter((e) => !attByUser.has(e.id))
+    .filter((e) => !attByUser.has(e.id) && !isHolidayForEmployee(e))
     .map((e) => ({
       id: e.id,
       nik: e.nik,

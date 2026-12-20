@@ -43,6 +43,7 @@ model Position {
   name               String   @unique @db.VarChar(100)
   allowOutsideRadius Boolean  @default(false)
   wfhDays            String?  @db.VarChar(50)
+  offDays            String?  @db.VarChar(50)
   description        String?  @db.VarChar(255)
   users              User[]
   createdAt          DateTime @default(now())

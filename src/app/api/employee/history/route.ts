@@ -33,7 +33,10 @@ export async function GET(request: Request) {
   const [user, records] = await Promise.all([
     prisma.user.findUnique({
       where: { id: session.userId },
-      select: { shift: { select: { name: true } } },
+      select: {
+        shift: { select: { name: true } },
+        position: { select: { offDays: true } },
+      },
     }),
     prisma.attendance.findMany({
       where: {
@@ -54,6 +57,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     month: monthParam,
     shiftName: user?.shift?.name ?? null,
+    offDays: user?.position?.offDays ?? null,
     records,
   });
 }

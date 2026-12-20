@@ -42,15 +42,29 @@ export function serializeWfhDays(
   return ordered.length > 0 ? ordered.join(",") : null;
 }
 
-export function isWfhScheduledToday(
-  wfhDays: string | null | undefined,
+export function isDayScheduledToday(
+  daysStr: string | null | undefined,
   now: Date = new Date()
 ): boolean {
-  const days = parseWfhDays(wfhDays);
+  const days = parseWfhDays(daysStr);
   if (days.length === 0) return false;
   const wib = toWibShiftedDate(now);
   const todayDow = wib.getUTCDay();
   return days.includes(todayDow);
+}
+
+export function isWfhScheduledToday(
+  wfhDays: string | null | undefined,
+  now: Date = new Date()
+): boolean {
+  return isDayScheduledToday(wfhDays, now);
+}
+
+export function isOffDayScheduledToday(
+  offDays: string | null | undefined,
+  now: Date = new Date()
+): boolean {
+  return isDayScheduledToday(offDays, now);
 }
 
 export function formatWfhDaysLabel(

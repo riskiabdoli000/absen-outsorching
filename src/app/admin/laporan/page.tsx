@@ -5,8 +5,9 @@ import {
   BarChart3,
   CheckCircle2,
   Clock,
-  Download,
   FileClock,
+  FileSpreadsheet,
+  FileText,
   RefreshCw,
   Search,
   UserX,
@@ -59,6 +60,10 @@ export default function AdminLaporanPage() {
   const [rows, setRows] = useState<ReportRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<
+    "excel" | "pdf" | null
+  >(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -127,51 +132,42 @@ export default function AdminLaporanPage() {
     }
   );
 
-  function exportCsv() {
-    const headers = [
-      "NIK",
-      "Nama",
-      "Jabatan",
-      "Perusahaan",
-      "Site",
-      "Shift",
-      "Tepat Waktu",
-      "Terlambat",
-      "Total Masuk",
-      "Izin",
-      "Sakit",
-      "Cuti",
-      "Alpha",
-      "Total Jam Kerja",
-    ];
-    const body = filteredRows.map((r) =>
-      [
-        r.nik,
-        r.name,
-        r.position,
-        r.companyName,
-        r.site,
-        r.shift,
-        r.hadir,
-        r.terlambat,
-        r.totalMasuk,
-        r.izin,
-        r.sakit,
-        r.cuti,
-        r.alpha,
-        formatDuration(r.totalWorkMinutes),
-      ]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-        .join(",")
-    );
-    const csv = "\uFEFF" + [headers.join(","), ...body].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `rekap-absensi-${month}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  async function handleExport(format: "excel" | "pdf") {
+    setExportingFormat(format);
+    setExportError(null);
+    try {
+      const qs = new URLSearchParams({
+        format,
+        month,
+        positionId,
+        siteId,
+      });
+      if (search.trim()) qs.set("search", search.trim());
+
+      const res = await fetch(`/api/admin/reports/export?${qs.toString()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error || "Gagal mengekspor laporan.");
+      }
+      const blob = await res.blob();
+      const ext = format === "pdf" ? "pdf" : "xlsx";
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Laporan-Absensi-BBPOM-Palembang-${month}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setExportError(
+        err instanceof Error ? err.message : "Gagal mengunduh file laporan."
+      );
+    } finally {
+      setExportingFormat(null);
+    }
   }
 
   return (
@@ -199,11 +195,25 @@ export default function AdminLaporanPage() {
             <div className="pt-1 flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={exportCsv}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white hover:bg-[#e6f7fa] active:scale-[0.98] text-[#006b7f] text-xs font-extrabold shadow-xs transition"
+                onClick={() => handleExport("excel")}
+                disabled={exportingFormat !== null}
+                className="inline-flex items-center gap-1.5 px-4.5 py-2.5 rounded-full bg-white hover:bg-[#e6f7fa] active:scale-[0.98] text-[#006b7f] text-xs font-extrabold shadow-xs transition disabled:opacity-60"
               >
-                <Download className="w-4 h-4" />
-                Export CSV
+                <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                {exportingFormat === "excel"
+                  ? "Menyiapkan Excel..."
+                  : "Unduh Excel (.xlsx)"}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExport("pdf")}
+                disabled={exportingFormat !== null}
+                className="inline-flex items-center gap-1.5 px-4.5 py-2.5 rounded-full bg-[#00687a] hover:bg-[#005868] border border-white/25 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs transition disabled:opacity-60"
+              >
+                <FileText className="w-4 h-4 text-rose-200" />
+                {exportingFormat === "pdf"
+                  ? "Menyiapkan PDF..."
+                  : "Unduh PDF (.pdf)"}
               </button>
               <button
                 type="button"
@@ -217,6 +227,11 @@ export default function AdminLaporanPage() {
                 {refreshing ? "Menghitung..." : "Segarkan"}
               </button>
             </div>
+            {exportError && (
+              <p className="text-xs font-semibold text-rose-200 bg-rose-950/40 border border-rose-300/30 rounded-xl px-3 py-2 inline-block">
+                {exportError}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-3 shrink-0">

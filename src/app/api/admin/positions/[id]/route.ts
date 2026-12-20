@@ -36,6 +36,10 @@ export async function PATCH(
           body.wfhDays !== undefined
             ? serializeWfhDays(body.wfhDays)
             : undefined,
+        offDays:
+          body.offDays !== undefined
+            ? serializeWfhDays(body.offDays)
+            : undefined,
       },
     });
     return NextResponse.json({ position });

@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Building2,
+  CalendarDays,
+  CalendarOff,
   Camera,
   CheckCircle2,
   Home,
@@ -46,6 +49,10 @@ interface DashboardState {
   availableShifts?: ShiftOption[];
   isWfhAllowedToday?: boolean;
   wfhScheduleLabel?: string;
+  isHolidayToday?: boolean;
+  holidayReason?: string | null;
+  offDaysLabel?: string;
+  todayDayName?: string;
   activeAttendance: {
     id: number;
     checkInTime: string | null;
@@ -171,6 +178,7 @@ export default function MobileAbsenPage() {
     fetch("/api/employee/dashboard")
       .then((res) => res.json())
       .then((json) => {
+        let skipSensors = false;
         if (!json.error) {
           setInfo(json);
           const shifts: ShiftOption[] = json.availableShifts || [];
@@ -189,19 +197,26 @@ export default function MobileAbsenPage() {
               shifts[0];
             setSelectedShiftId(matched.id);
           }
-          if (
-            json.activeAttendance?.checkInTime &&
-            !json.activeAttendance?.checkOutTime &&
-            json.activeAttendance?.isWfh
-          ) {
+          const att = json.activeAttendance;
+          const pendingCheckOut = Boolean(att?.checkInTime && !att?.checkOutTime);
+          const alreadyDone = Boolean(att?.checkInTime && att?.checkOutTime);
+          const onLeave =
+            att && ["IZIN", "SAKIT", "CUTI"].includes(att.status);
+          if (pendingCheckOut && att?.isWfh) {
             setWorkMode("WFH");
           }
+          if ((json.isHolidayToday && !pendingCheckOut) || alreadyDone || onLeave) {
+            skipSensors = true;
+          }
+        }
+        if (!skipSensors) {
+          fetchLocation();
+          startCamera();
+        } else {
+          setGpsLoading(false);
         }
       })
       .finally(() => setLoadingInfo(false));
-
-    fetchLocation();
-    startCamera();
 
     return () => {
       stopCamera();
@@ -393,6 +408,9 @@ export default function MobileAbsenPage() {
     activeAtt && ["IZIN", "SAKIT", "CUTI"].includes(activeAtt.status);
   const isCheckOut = Boolean(activeAtt?.checkInTime && !activeAtt?.checkOutTime);
   const isDoneToday = Boolean(activeAtt?.checkInTime && activeAtt?.checkOutTime);
+  const isHolidayBlocked = Boolean(
+    info?.isHolidayToday && !isCheckOut && !isLeave && !isDoneToday
+  );
 
   const distance =
     coords && site
@@ -510,6 +528,73 @@ export default function MobileAbsenPage() {
             Masuk: {formatTimeWib(activeAtt?.checkInTime)} &bull; Pulang:{" "}
             {formatTimeWib(activeAtt?.checkOutTime)}
           </p>
+        </div>
+      ) : isHolidayBlocked ? (
+        <div className="glass-card rounded-3xl p-6 text-center space-y-4">
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#007c92] to-[#20c5d8] text-white flex items-center justify-center mx-auto shadow-lg shadow-[#007c92]/25">
+            <CalendarOff className="w-8 h-8" />
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e6f7fa] border border-[#bfeaf2] text-[11px] font-extrabold text-[#006b7f]">
+              {info?.holidayReason || `Hari ${info?.todayDayName || "Libur"}`}
+            </span>
+            <h2 className="text-lg font-extrabold text-[#0f2a33]">
+              Hari Ini Hari Libur
+            </h2>
+            <p className="text-xs text-[#567079] leading-relaxed">
+              Untuk jabatan{" "}
+              <strong className="text-[#0f2a33]">
+                {info?.user.position?.name || "Anda"}
+              </strong>
+              , setiap hari{" "}
+              <strong className="text-[#007c92]">
+                {info?.offDaysLabel || "Sabtu, Minggu"}
+              </strong>{" "}
+              adalah hari libur rutin sehingga{" "}
+              <strong>tidak perlu melakukan absensi</strong>.
+            </p>
+          </div>
+
+          <div className="glass-tile rounded-2xl p-3.5 text-left text-xs space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#567079]">Jabatan</span>
+              <span className="font-bold text-[#0f2a33]">
+                {info?.user.position?.name || "-"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#567079]">Jadwal Libur Rutin</span>
+              <span className="font-bold text-[#007c92]">
+                {info?.offDaysLabel || "-"}
+              </span>
+            </div>
+            {info?.user.shift && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#567079]">Jam Kerja (Hari Masuk)</span>
+                <span className="font-mono font-bold text-[#0f2a33]">
+                  {info.user.shift.startTime} - {info.user.shift.endTime} WIB
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <Link
+              href="/m/riwayat"
+              className="inline-flex items-center justify-center gap-1.5 py-3 px-4 rounded-2xl glass-tile text-xs font-bold text-[#006b7f] hover:bg-white/80 transition"
+            >
+              <CalendarDays className="w-4 h-4" />
+              Lihat Kalender
+            </Link>
+            <Link
+              href="/m"
+              className="inline-flex items-center justify-center gap-1.5 py-3 px-4 rounded-2xl bg-[#007c92] hover:bg-[#00687a] text-white text-xs font-bold shadow-md shadow-[#007c92]/25 transition"
+            >
+              <Home className="w-4 h-4" />
+              Ke Beranda
+            </Link>
+          </div>
         </div>
       ) : (
         <>

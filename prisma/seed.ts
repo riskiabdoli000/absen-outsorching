@@ -32,24 +32,28 @@ async function main() {
       name: "Front Office",
       allowOutsideRadius: false,
       wfhDays: "5",
-      description: "Petugas layanan depan / resepsionis (WFH hari Jumat)",
+      offDays: "6,0",
+      description: "Petugas layanan depan / resepsionis (WFH Jumat, Libur Sabtu & Minggu)",
     },
     {
       name: "Cleaning Service",
       allowOutsideRadius: false,
       wfhDays: null,
+      offDays: null,
       description: "Petugas kebersihan area gedung",
     },
     {
       name: "Driver",
       allowOutsideRadius: true,
       wfhDays: null,
+      offDays: null,
       description: "Pengemudi operasional kantor (diizinkan absen dinas luar)",
     },
     {
       name: "Security",
       allowOutsideRadius: false,
       wfhDays: null,
+      offDays: null,
       description: "Petugas keamanan gedung (Shift Pagi & Malam)",
     },
   ];
@@ -62,11 +66,13 @@ async function main() {
         description: pos.description,
         allowOutsideRadius: pos.allowOutsideRadius,
         wfhDays: pos.wfhDays,
+        offDays: pos.offDays,
       },
       create: {
         name: pos.name,
         allowOutsideRadius: pos.allowOutsideRadius,
         wfhDays: pos.wfhDays,
+        offDays: pos.offDays,
         description: pos.description,
       },
     });

@@ -47,3 +47,27 @@ export async function PATCH(
     );
   }
 }
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireAdmin();
+  if (auth.errorResponse) return auth.errorResponse;
+
+  const { id } = await context.params;
+  const attId = Number(id);
+  if (!Number.isInteger(attId)) {
+    return NextResponse.json({ error: "ID tidak valid." }, { status: 400 });
+  }
+
+  try {
+    await prisma.attendance.delete({ where: { id: attId } });
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json(
+      { error: "Gagal menghapus data absensi." },
+      { status: 500 }
+    );
+  }
+}

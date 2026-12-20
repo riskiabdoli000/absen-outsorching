@@ -29,6 +29,7 @@ export async function GET() {
           name: true,
           allowOutsideRadius: true,
           wfhDays: true,
+          offDays: true,
         },
       },
       site: {

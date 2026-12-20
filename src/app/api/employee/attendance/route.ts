@@ -9,6 +9,7 @@ import {
 } from "@/lib/time";
 import { saveBase64Image } from "@/lib/upload";
 import { isWfhScheduledToday } from "@/lib/wfh";
+import { getPositionHolidayToday } from "@/lib/holidays";
 import {
   DEVICE_COOKIE_NAME,
   evaluateAndBindEmployeeDevice,
@@ -110,6 +111,17 @@ export async function POST(request: NextRequest) {
     }
 
     if (type === "CHECK_IN") {
+      const holidayInfo = getPositionHolidayToday(user.position?.offDays, now);
+      if (holidayInfo.isHoliday) {
+        return NextResponse.json(
+          {
+            error: `Hari ini (${holidayInfo.todayDayName}) merupakan hari libur rutin untuk jabatan ${user.position?.name ?? "Anda"} (${holidayInfo.scheduleLabel}). Anda tidak perlu melakukan absensi.`,
+            isHoliday: true,
+          },
+          { status: 400 }
+        );
+      }
+
       const isWfhActive = isWfhRequested && wfhScheduledToday;
 
       if (isOutside && !allowOutside && !isWfhActive) {
@@ -156,7 +168,11 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      if (existing) {
+      const canOverwriteAutoAlpha = Boolean(
+        existing && existing.status === "ALPHA" && !existing.isManualCorrection
+      );
+
+      if (existing && !canOverwriteAutoAlpha) {
         if (
           existing.status === "IZIN" ||
           existing.status === "SAKIT" ||
@@ -165,6 +181,14 @@ export async function POST(request: NextRequest) {
           return NextResponse.json(
             {
               error: `Anda tercatat sedang ${existing.status} pada hari ini.`,
+            },
+            { status: 400 }
+          );
+        }
+        if (existing.status === "ALPHA") {
+          return NextResponse.json(
+            {
+              error: "Anda telah ditandai ALPHA oleh Admin pada hari ini.",
             },
             { status: 400 }
           );
@@ -208,29 +232,38 @@ export async function POST(request: NextRequest) {
           )
         : false;
 
-      const created = await prisma.attendance.create({
-        data: {
-          userId: user.id,
-          siteId: user.site.id,
-          shiftId: activeShift?.id ?? null,
-          date: todayDate,
-          checkInTime: now,
-          checkInLat: latitude,
-          checkInLng: longitude,
-          checkInDistance: distanceMeters,
-          isOutsideRadius: isOutside || isDinasActive || isWfhActive,
-          isWfh: isWfhActive,
-          checkInPhoto: photoPath,
-          checkInDeviceId: deviceInfo.deviceId || null,
-          checkInDeviceName: deviceInfo.deviceName || null,
-          isDeviceMismatch: deviceEval.isDeviceMismatch,
-          deviceOwnerUserId: deviceEval.deviceOwnerUserId,
-          deviceMismatchNote: deviceEval.deviceMismatchNote,
-          status: late ? "TERLAMBAT" : "HADIR",
-          notes,
-        },
-        include: { site: true, shift: true },
-      });
+      const checkInPayload = {
+        userId: user.id,
+        siteId: user.site.id,
+        shiftId: activeShift?.id ?? null,
+        date: todayDate,
+        checkInTime: now,
+        checkInLat: latitude,
+        checkInLng: longitude,
+        checkInDistance: distanceMeters,
+        isOutsideRadius: isOutside || isDinasActive || isWfhActive,
+        isWfh: isWfhActive,
+        checkInPhoto: photoPath,
+        checkInDeviceId: deviceInfo.deviceId || null,
+        checkInDeviceName: deviceInfo.deviceName || null,
+        isDeviceMismatch: deviceEval.isDeviceMismatch,
+        deviceOwnerUserId: deviceEval.deviceOwnerUserId,
+        deviceMismatchNote: deviceEval.deviceMismatchNote,
+        status: (late ? "TERLAMBAT" : "HADIR") as "TERLAMBAT" | "HADIR",
+        notes,
+        isManualCorrection: false,
+      };
+
+      const created = canOverwriteAutoAlpha && existing
+        ? await prisma.attendance.update({
+            where: { id: existing.id },
+            data: checkInPayload,
+            include: { site: true, shift: true },
+          })
+        : await prisma.attendance.create({
+            data: checkInPayload,
+            include: { site: true, shift: true },
+          });
 
       return NextResponse.json({
         success: true,

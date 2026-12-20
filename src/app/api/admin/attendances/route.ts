@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { AttendanceStatus, Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/admin-guard";
+import { ensureAutoAlphaSynced, processAlphaForRange } from "@/lib/auto-alpha";
 import { prisma } from "@/lib/prisma";
 import { getWibDateString, parseDateOnly } from "@/lib/time";
 
 export async function GET(request: Request) {
   const auth = await requireAdmin();
   if (auth.errorResponse) return auth.errorResponse;
+
+  await ensureAutoAlphaSynced();
 
   const { searchParams } = new URL(request.url);
   const startDateStr =
@@ -16,6 +19,19 @@ export async function GET(request: Request) {
   const positionId = searchParams.get("positionId");
   const status = searchParams.get("status");
   const search = searchParams.get("search")?.trim() ?? "";
+
+  // Jika filter Status = ALPHA dipilih, sinkronkan rentang tanggal yang difilter (shift selesai, non-libur)
+  if (status === "ALPHA") {
+    await processAlphaForRange({
+      startDateStr,
+      endDateStr,
+      positionId:
+        positionId && positionId !== "all" ? Number(positionId) : null,
+      onlyFinishedShifts: true,
+      dryRun: false,
+      isManual: false,
+    });
+  }
   const exportAll = searchParams.get("all") === "true";
   const rawPage = Number(searchParams.get("page") ?? 1);
   const rawLimit = Number(searchParams.get("limit") ?? 18);

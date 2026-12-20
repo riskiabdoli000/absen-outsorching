@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   Briefcase,
+  CalendarOff,
   Clock,
   MapPin,
   PieChart,
@@ -31,6 +32,9 @@ interface DashboardData {
     } | null;
   };
   todayDate: string;
+  isHolidayToday?: boolean;
+  holidayReason?: string | null;
+  offDaysLabel?: string;
   activeAttendance: {
     id: number;
     date: string;
@@ -157,24 +161,31 @@ export default function MobileHomePage() {
     ["IZIN", "SAKIT", "CUTI"].includes(activeAttendance.status);
   const hasCheckedIn = Boolean(activeAttendance?.checkInTime);
   const hasCheckedOut = Boolean(activeAttendance?.checkOutTime);
+  const isHolidayToday = Boolean(
+    data.isHolidayToday && !hasCheckedIn && !isLeaveToday
+  );
 
   const heroTitle = isLeaveToday
     ? `Status: ${activeAttendance?.status}`
-    : !hasCheckedIn
-      ? "Siap Bertugas Hari Ini"
-      : !hasCheckedOut
-        ? "Sedang Bertugas"
-        : "Tugas Hari Ini Selesai";
+    : isHolidayToday
+      ? "Hari Ini Hari Libur"
+      : !hasCheckedIn
+        ? "Siap Bertugas Hari Ini"
+        : !hasCheckedOut
+          ? "Sedang Bertugas"
+          : "Tugas Hari Ini Selesai";
 
   const isSecurity = (user.position?.name ?? "")
     .toLowerCase()
     .includes("security");
   const displayShift = activeAttendance?.shift ?? (isSecurity ? null : user.shift);
-  const heroSubtitle = displayShift
-    ? `${user.position?.name || "Outsourcing"} • ${displayShift.name} (${displayShift.startTime} - ${displayShift.endTime})`
-    : isSecurity
-      ? `${user.position?.name || "Security"} • Rolling Shift (08:00 - 20:00 / 20:00 - 08:00)`
-      : `${user.position?.name || "Outsourcing"} • ${user.site?.name || "BBPOM Palembang"}`;
+  const heroSubtitle = isHolidayToday
+    ? `${user.position?.name || "Outsourcing"} • Libur rutin (${data.offDaysLabel || "Sabtu, Minggu"}) — Tidak perlu absen hari ini`
+    : displayShift
+      ? `${user.position?.name || "Outsourcing"} • ${displayShift.name} (${displayShift.startTime} - ${displayShift.endTime})`
+      : isSecurity
+        ? `${user.position?.name || "Security"} • Rolling Shift (08:00 - 20:00 / 20:00 - 08:00)`
+        : `${user.position?.name || "Outsourcing"} • ${user.site?.name || "BBPOM Palembang"}`;
 
   const ctaHref = "/m/profil";
   const ctaLabel = "Lihat Jadwal";
@@ -267,6 +278,10 @@ export default function MobileHomePage() {
             >
               {activeAttendance.status}
             </span>
+          ) : isHolidayToday ? (
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]">
+              Hari Libur
+            </span>
           ) : (
             <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white/70 text-[#567079] border border-white">
               Belum Absen
@@ -288,6 +303,13 @@ export default function MobileHomePage() {
             </p>
           </div>
         </div>
+
+        {isHolidayToday && (
+          <div className="mt-3 rounded-2xl bg-[#e6f7fa]/85 backdrop-blur-md border border-[#bfeaf2] p-2.5 text-xs text-[#006b7f] font-semibold flex items-center justify-center gap-1.5 text-center">
+            <CalendarOff className="w-4 h-4 shrink-0" />
+            {data.holidayReason || "Hari libur rutin"} — Tidak perlu absen hari ini.
+          </div>
+        )}
 
         {hasCheckedIn && hasCheckedOut && (
           <div className="mt-3 rounded-2xl bg-cyan-50/80 backdrop-blur-md border border-cyan-200/80 p-2.5 text-xs text-[#006b7f] font-semibold flex items-center justify-center gap-1.5">

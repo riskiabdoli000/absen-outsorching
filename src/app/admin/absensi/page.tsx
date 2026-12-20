@@ -8,14 +8,17 @@ import {
   ChevronRight,
   ClipboardCheck,
   Clock,
-  Download,
   ExternalLink,
   Eye,
+  FileSpreadsheet,
+  FileText,
   MapPin,
   Plus,
   RefreshCw,
   Search,
   Smartphone,
+  Trash2,
+  UserX,
   X,
   ZoomIn,
 } from "lucide-react";
@@ -110,7 +113,10 @@ export default function AdminAbsensiPage() {
   >([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<
+    "excel" | "pdf" | null
+  >(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [selected, setSelected] = useState<AttendanceRow | null>(null);
   const [lightboxPhoto, setLightboxPhoto] = useState<{
     src: string;
@@ -127,6 +133,21 @@ export default function AdminAbsensiPage() {
   const [mCheckOut, setMCheckOut] = useState("16:30");
   const [mNotes, setMNotes] = useState("");
   const [savingManual, setSavingManual] = useState(false);
+
+  // Info kandidat ALPHA pada filter Status = ALPHA (mis. shift hari ini belum selesai)
+  const [markingAlpha, setMarkingAlpha] = useState(false);
+  const [alphaBannerMsg, setAlphaBannerMsg] = useState<string | null>(null);
+  const [alphaPreview, setAlphaPreview] = useState<{
+    skippedHolidayCount: number;
+    candidates: Array<{
+      userId: number;
+      nik: string;
+      name: string;
+      positionName: string;
+      dateStr: string;
+    }>;
+  } | null>(null);
+  const [deletingAtt, setDeletingAtt] = useState(false);
 
   const loadData = useCallback(
     async (isManual = false) => {
@@ -157,6 +178,30 @@ export default function AdminAbsensiPage() {
         if (json.summary) {
           setSummary(json.summary);
         }
+
+        if (statusFilter === "ALPHA") {
+          const previewQs = new URLSearchParams({
+            startDate,
+            endDate,
+            positionId,
+            onlyFinished: "false",
+          });
+          fetch(`/api/admin/attendances/mark-alpha?${previewQs.toString()}`, {
+            cache: "no-store",
+          })
+            .then((r) => r.json())
+            .then((pJson) => {
+              if (pJson.candidates) {
+                setAlphaPreview({
+                  skippedHolidayCount: pJson.skippedHolidayCount ?? 0,
+                  candidates: pJson.candidates,
+                });
+              }
+            })
+            .catch(() => setAlphaPreview(null));
+        } else {
+          setAlphaPreview(null);
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -179,72 +224,44 @@ export default function AdminAbsensiPage() {
     loadData(false);
   }, [loadData]);
 
-  async function exportCsv() {
-    setExporting(true);
+  async function handleExport(format: "excel" | "pdf") {
+    setExportingFormat(format);
+    setExportError(null);
     try {
       const qs = new URLSearchParams({
+        format,
         startDate,
         endDate,
         positionId,
         status: statusFilter,
-        search,
-        all: "true",
       });
-      const res = await fetch(`/api/admin/attendances?${qs.toString()}`, {
-        cache: "no-store",
-      });
-      const json = await res.json();
-      const exportRows: AttendanceRow[] = json.attendances ?? rows;
+      if (search.trim()) qs.set("search", search.trim());
 
-      const headers = [
-        "Tanggal",
-        "NIK",
-        "Nama",
-        "Jabatan",
-        "Site",
-        "Shift",
-        "Jam Masuk",
-        "Jam Pulang",
-        "Durasi",
-        "Jarak Masuk (m)",
-        "Status",
-        "Status Perangkat",
-        "Keterangan Perangkat",
-        "Catatan",
-      ];
-      const csvRows = exportRows.map((r) => {
-        const dur = formatDuration(
-          calculateWorkMinutes(r.checkInTime, r.checkOutTime)
-        );
-        return [
-          r.date.slice(0, 10),
-          r.user.nik,
-          r.user.name,
-          r.user.position?.name ?? "-",
-          r.site.name,
-          r.shift?.name ?? "-",
-          formatTimeWib(r.checkInTime),
-          formatTimeWib(r.checkOutTime),
-          dur,
-          r.checkInDistance ?? "-",
-          r.status,
-          r.isDeviceMismatch ? "PERANGKAT BERBEDA" : "NORMAL",
-          r.deviceMismatchNote ?? r.checkInDeviceName ?? "-",
-          r.notes ?? "",
-        ]
-          .map((val) => `"${String(val).replace(/"/g, '""')}"`)
-          .join(",");
-      });
-      const csvContent = "\uFEFF" + [headers.join(","), ...csvRows].join("\n");
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const res = await fetch(
+        `/api/admin/attendances/export?${qs.toString()}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error || "Gagal mengekspor data absensi.");
+      }
+
+      const blob = await res.blob();
+      const ext = format === "pdf" ? "pdf" : "xlsx";
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `absensi-${startDate}-sd-${endDate}.csv`;
+      a.download = `Monitoring-Absensi-BBPOM-Palembang-${startDate}-sd-${endDate}.${ext}`;
+      document.body.appendChild(a);
       a.click();
+      a.remove();
       URL.revokeObjectURL(url);
+    } catch (err) {
+      setExportError(
+        err instanceof Error ? err.message : "Gagal mengunduh laporan absensi."
+      );
     } finally {
-      setExporting(false);
+      setExportingFormat(null);
     }
   }
 
@@ -253,8 +270,11 @@ export default function AdminAbsensiPage() {
     if (!mUserId) return;
     setSavingManual(true);
     try {
-      const checkInIso = mCheckIn ? `${mDate}T${mCheckIn}:00+07:00` : null;
-      const checkOutIso = mCheckOut ? `${mDate}T${mCheckOut}:00+07:00` : null;
+      const isPresentStatus = mStatus === "HADIR" || mStatus === "TERLAMBAT";
+      const checkInIso =
+        isPresentStatus && mCheckIn ? `${mDate}T${mCheckIn}:00+07:00` : null;
+      const checkOutIso =
+        isPresentStatus && mCheckOut ? `${mDate}T${mCheckOut}:00+07:00` : null;
       const res = await fetch("/api/admin/attendances", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -274,6 +294,45 @@ export default function AdminAbsensiPage() {
       }
     } finally {
       setSavingManual(false);
+    }
+  }
+
+  async function handleConfirmMarkAlpha() {
+    setMarkingAlpha(true);
+    try {
+      const res = await fetch("/api/admin/attendances/mark-alpha", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          startDate,
+          endDate,
+          positionId,
+          onlyFinishedShifts: false,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setAlphaBannerMsg(json.message || "Rekap ALPHA selesai diproses.");
+        setTimeout(() => setAlphaBannerMsg(null), 5000);
+        loadData(true);
+      }
+    } finally {
+      setMarkingAlpha(false);
+    }
+  }
+
+  async function handleDeleteAttendance(attId: number) {
+    setDeletingAtt(true);
+    try {
+      const res = await fetch(`/api/admin/attendances/${attId}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setSelected(null);
+        loadData(true);
+      }
+    } finally {
+      setDeletingAtt(false);
     }
   }
 
@@ -310,12 +369,25 @@ export default function AdminAbsensiPage() {
               </button>
               <button
                 type="button"
-                onClick={exportCsv}
-                disabled={exporting}
+                onClick={() => handleExport("excel")}
+                disabled={exportingFormat !== null}
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#00687a] hover:bg-[#005868] border border-white/25 text-white text-xs font-bold transition disabled:opacity-60"
               >
-                <Download className="w-4 h-4" />
-                {exporting ? "Mengekspor..." : "Export CSV"}
+                <FileSpreadsheet className="w-4 h-4 text-emerald-300" />
+                {exportingFormat === "excel"
+                  ? "Menyiapkan Excel..."
+                  : "Unduh Excel (.xlsx)"}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExport("pdf")}
+                disabled={exportingFormat !== null}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#00687a] hover:bg-[#005868] border border-white/25 text-white text-xs font-bold transition disabled:opacity-60"
+              >
+                <FileText className="w-4 h-4 text-rose-200" />
+                {exportingFormat === "pdf"
+                  ? "Menyiapkan PDF..."
+                  : "Unduh PDF (.pdf)"}
               </button>
               <button
                 type="button"
@@ -329,6 +401,16 @@ export default function AdminAbsensiPage() {
                 {refreshing ? "Memuat..." : "Segarkan"}
               </button>
             </div>
+            {exportError && (
+              <p className="text-xs font-semibold text-rose-200 bg-rose-950/40 border border-rose-300/30 rounded-xl px-3 py-2 inline-block">
+                {exportError}
+              </p>
+            )}
+            {alphaBannerMsg && (
+              <p className="text-xs font-semibold text-emerald-100 bg-emerald-950/40 border border-emerald-300/35 rounded-xl px-3 py-2 inline-block">
+                {alphaBannerMsg}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-3 shrink-0">
@@ -477,6 +559,39 @@ export default function AdminAbsensiPage() {
           </span>
         </div>
 
+        {statusFilter === "ALPHA" &&
+          !loading &&
+          alphaPreview &&
+          alphaPreview.candidates.length > 0 && (
+            <div className="px-6 py-3 bg-rose-50/75 border-b border-rose-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-start gap-2.5 text-rose-900">
+                <UserX className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">
+                    {alphaPreview.candidates.length} catatan belum absen
+                    terdeteksi (shift masih berjalan / belum ditutup)
+                  </p>
+                  <p className="text-[11px] text-rose-700">
+                    Status ALPHA otomatis dicatat setelah jam pulang shift
+                    berakhir, mengecualikan hari libur nasional &amp; libur
+                    rutin jabatan (mis. Sabtu–Minggu Front Office).
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={markingAlpha}
+                onClick={handleConfirmMarkAlpha}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-2xs transition disabled:opacity-50 shrink-0"
+              >
+                <UserX className="w-3.5 h-3.5" />
+                {markingAlpha
+                  ? "Menyimpan..."
+                  : `Tandai ${alphaPreview.candidates.length} Belum Absen ke ALPHA`}
+              </button>
+            </div>
+          )}
+
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-[#eef8fb] text-[#0f2a33] text-[11px] uppercase tracking-wider">
@@ -507,7 +622,22 @@ export default function AdminAbsensiPage() {
               ) : rows.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-10 text-center text-[#567079]">
-                    Tidak ada data absensi untuk filter yang dipilih.
+                    {statusFilter === "ALPHA" ? (
+                      <div className="space-y-1 max-w-lg mx-auto">
+                        <p className="font-bold text-[#0f2a33]">
+                          Tidak ada data ALPHA pada rentang tanggal ini.
+                        </p>
+                        <p className="text-[11px] text-[#567079]">
+                          Catatan ALPHA otomatis dibuat setelah jam pulang shift
+                          selesai (mengecualikan hari libur nasional &amp; jadwal
+                          libur jabatan seperti Sabtu–Minggu Front Office).
+                          Coba pilih rentang tanggal sebelumnya untuk melihat
+                          riwayat ALPHA.
+                        </p>
+                      </div>
+                    ) : (
+                      "Tidak ada data absensi untuk filter yang dipilih."
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -929,6 +1059,18 @@ export default function AdminAbsensiPage() {
                 <strong>Catatan:</strong> {selected.notes}
               </div>
             )}
+
+            <div className="pt-2 border-t border-[#e4f2f6] flex items-center justify-end">
+              <button
+                type="button"
+                disabled={deletingAtt}
+                onClick={() => handleDeleteAttendance(selected.id)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {deletingAtt ? "Menghapus..." : "Hapus Catatan Absensi"}
+              </button>
+            </div>
           </div>
         </div>
       )}

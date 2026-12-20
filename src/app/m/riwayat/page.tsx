@@ -96,6 +96,7 @@ export default function MobileHistoryPage() {
   const [selectedDate, setSelectedDate] = useState(() => todayStr);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [shiftName, setShiftName] = useState<string | null>(null);
+  const [offDays, setOffDays] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [zoomPhoto, setZoomPhoto] = useState<{
     url: string;
@@ -109,6 +110,7 @@ export default function MobileHistoryPage() {
       .then((json) => {
         if (json.records) setRecords(json.records);
         if (json.shiftName !== undefined) setShiftName(json.shiftName);
+        if (json.offDays !== undefined) setOffDays(json.offDays);
       })
       .finally(() => setLoading(false));
   }, [month]);
@@ -197,13 +199,13 @@ export default function MobileHistoryPage() {
         if (rec.status === "HADIR" || rec.status === "TERLAMBAT") masuk++;
         else if (rec.status === "IZIN" || rec.status === "SAKIT") izinSakit++;
         else if (rec.status === "CUTI") cuti++;
-      } else if (getHolidayLabel(cell.dateStr, cell.dayOfWeek, shiftName)) {
+      } else if (getHolidayLabel(cell.dateStr, cell.dayOfWeek, shiftName, offDays)) {
         libur++;
       }
     }
 
     return { masuk, izinSakit, cuti, libur };
-  }, [calendarDays, recordByDate, shiftName]);
+  }, [calendarDays, recordByDate, shiftName, offDays]);
 
   function stepMonth(delta: number) {
     const d = new Date(Date.UTC(year, monthIdx + delta, 1));
@@ -238,7 +240,12 @@ export default function MobileHistoryPage() {
   );
   const selectedDow = selectedUtc.getUTCDay();
   const selectedRecord = recordByDate.get(selectedDate) ?? null;
-  const selectedHoliday = getHolidayLabel(selectedDate, selectedDow, shiftName);
+  const selectedHoliday = getHolidayLabel(
+    selectedDate,
+    selectedDow,
+    shiftName,
+    offDays
+  );
 
   const selectedFullLabel = selectedUtc.toLocaleDateString("id-ID", {
     timeZone: "UTC",
@@ -342,7 +349,7 @@ export default function MobileHistoryPage() {
                 ? recordByDate.get(cell.dateStr)
                 : undefined;
               const holiday = cell.inCurrentMonth
-                ? getHolidayLabel(cell.dateStr, cell.dayOfWeek, shiftName)
+                ? getHolidayLabel(cell.dateStr, cell.dayOfWeek, shiftName, offDays)
                 : null;
               const isSelected =
                 cell.inCurrentMonth && cell.dateStr === selectedDate;

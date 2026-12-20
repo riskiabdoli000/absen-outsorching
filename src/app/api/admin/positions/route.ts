@@ -28,6 +28,7 @@ export async function POST(request: Request) {
     const description = body.description ? String(body.description).trim() : null;
     const allowOutsideRadius = Boolean(body.allowOutsideRadius);
     const wfhDays = serializeWfhDays(body.wfhDays);
+    const offDays = serializeWfhDays(body.offDays);
 
     if (!name) {
       return NextResponse.json(
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
     }
 
     const position = await prisma.position.create({
-      data: { name, description, allowOutsideRadius, wfhDays },
+      data: { name, description, allowOutsideRadius, wfhDays, offDays },
     });
 
     return NextResponse.json({ position }, { status: 201 });

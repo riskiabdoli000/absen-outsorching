@@ -30,7 +30,11 @@ interface UserProfile {
   companyName: string | null;
   hasBoundDevice?: boolean;
   boundDeviceName?: string | null;
-  position: { name: string; wfhDays?: string | null } | null;
+  position: {
+    name: string;
+    wfhDays?: string | null;
+    offDays?: string | null;
+  } | null;
   site: {
     name: string;
     clientName: string;
@@ -294,6 +298,20 @@ export default function MobileProfilePage() {
             </div>
             <span className="text-[11px] font-extrabold text-[#006b7f] bg-white px-2.5 py-1 rounded-xl border border-[#bfeaf2] shrink-0">
               {formatWfhDaysLabel(user?.position?.wfhDays)}
+            </span>
+          </div>
+        )}
+
+        {parseWfhDays(user?.position?.offDays).length > 0 && (
+          <div className="rounded-2xl bg-rose-50/85 border border-rose-200/80 p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <p className="font-bold text-[#0f2a33]">Hari Libur Rutin</p>
+              <p className="text-[11px] text-rose-700 mt-0.5">
+                Otomatis libur &amp; tidak perlu melakukan absensi
+              </p>
+            </div>
+            <span className="text-[11px] font-extrabold text-rose-700 bg-white px-2.5 py-1 rounded-xl border border-rose-200 shrink-0">
+              {formatWfhDaysLabel(user?.position?.offDays)}
             </span>
           </div>
         )}

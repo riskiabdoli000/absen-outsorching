@@ -1,3 +1,6 @@
+import { toWibShiftedDate } from "@/lib/time";
+import { formatWfhDaysLabel, getWibDayName, parseWfhDays } from "@/lib/wfh";
+
 // Daftar Hari Libur Nasional Indonesia (2025 - 2027)
 export const INDONESIA_HOLIDAYS: Record<string, string> = {
   "2025-01-01": "Tahun Baru 2025 Masehi",
@@ -53,19 +56,69 @@ export const INDONESIA_HOLIDAYS: Record<string, string> = {
 };
 
 /**
- * Mengembalikan keterangan hari libur jika tanggal merupakan libur nasional atau akhir pekan.
- * Untuk shift Security yang beroperasi 7 hari, Sabtu tidak dianggap libur default kecuali Minggu/Nasional.
+ * Mengembalikan keterangan hari libur jika tanggal merupakan libur nasional,
+ * jadwal libur jabatan (`offDays`), atau akhir pekan.
  */
 export function getHolidayLabel(
   dateStr: string,
   dayOfWeek: number, // 0 = Minggu, 6 = Sabtu
-  shiftName?: string | null
+  shiftName?: string | null,
+  offDays?: string | null
 ): string | null {
   if (INDONESIA_HOLIDAYS[dateStr]) {
     return INDONESIA_HOLIDAYS[dateStr];
   }
+
+  const customOff = parseWfhDays(offDays);
+  if (customOff.length > 0) {
+    if (!customOff.includes(dayOfWeek)) return null;
+    if (dayOfWeek === 0) return "Hari Minggu (Libur)";
+    if (dayOfWeek === 6) return "Hari Sabtu (Libur)";
+    return "Jadwal Libur Jabatan";
+  }
+
   const isSecurity = (shiftName || "").toLowerCase().includes("security");
   if (dayOfWeek === 0) return "Hari Minggu (Libur)";
   if (dayOfWeek === 6 && !isSecurity) return "Akhir Pekan (Libur)";
   return null;
+}
+
+/**
+ * Mengecek apakah hari ini (WIB) merupakan hari libur rutin yang diatur pada jabatan karyawan.
+ */
+export function getPositionHolidayToday(
+  offDays: string | null | undefined,
+  now: Date = new Date()
+): {
+  isHoliday: boolean;
+  reason: string | null;
+  scheduleLabel: string;
+  todayDayName: string;
+} {
+  const days = parseWfhDays(offDays);
+  const wib = toWibShiftedDate(now);
+  const dow = wib.getUTCDay();
+  const todayDayName = getWibDayName(now);
+  const scheduleLabel = formatWfhDaysLabel(offDays);
+
+  if (!days.includes(dow)) {
+    return {
+      isHoliday: false,
+      reason: null,
+      scheduleLabel,
+      todayDayName,
+    };
+  }
+
+  const reason =
+    dow === 0 || dow === 6
+      ? `Hari ${todayDayName} (Akhir Pekan — Libur Rutin)`
+      : `Hari ${todayDayName} (Jadwal Libur Jabatan)`;
+
+  return {
+    isHoliday: true,
+    reason,
+    scheduleLabel,
+    todayDayName,
+  };
 }
