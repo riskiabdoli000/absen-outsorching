@@ -26,7 +26,7 @@ export const DEVELOPER_TEAM: DeveloperMember[] = [
     photo: "/assets/pengembang/abdoli.jpeg",
     socials: {
       instagram: "https://www.instagram.com/riskiabdoli/",
-      linkedin: "https://linkedin.com",
+      linkedin: "https://www.linkedin.com/in/riskiabdoli/",
     },
   },
   {
@@ -35,10 +35,10 @@ export const DEVELOPER_TEAM: DeveloperMember[] = [
     name: "Fatreisya Ayu Miranda",
     role: "UI/UX Designer & Frontend Developer",
     bio: "Mendesain antarmuka mobile-first bertema modern glassmorphism serta alur pengalaman pengguna yang responsif dan nyaman.",
-    photo: "/assets/pengembang/dev-2.svg",
+    photo: "/assets/pengembang/fototea.jpg",
     socials: {
-      instagram: "https://instagram.com",
-      linkedin: "https://linkedin.com",
+      instagram: "https://www.instagram.com/fatreisyaa/",
+      linkedin: "https://www.linkedin.com/in/fatreisya/",
     },
   },
 ];
