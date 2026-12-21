@@ -42,7 +42,8 @@ function getLocationModeLabel(row: {
   if (
     row.status === "IZIN" ||
     row.status === "SAKIT" ||
-    row.status === "CUTI"
+    row.status === "CUTI" ||
+    row.status === "LIBUR"
   ) {
     return row.isOutsideRadius
       ? `Luar Lokasi (${row.status})${dist}`

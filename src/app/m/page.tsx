@@ -20,6 +20,7 @@ interface DashboardData {
     nik: string;
     name: string;
     gender: "LAKI_LAKI" | "PEREMPUAN" | null;
+    avatarUrl?: string | null;
     companyName: string | null;
     position: { id: number; name: string } | null;
     site: { id: number; name: string; radiusMeters: number } | null;
@@ -70,6 +71,7 @@ const STATUS_BADGE: Record<string, string> = {
   IZIN: "bg-sky-100 text-sky-800 border-sky-200",
   SAKIT: "bg-rose-100 text-rose-800 border-rose-200",
   CUTI: "bg-indigo-100 text-indigo-800 border-indigo-200",
+  LIBUR: "bg-rose-100 text-rose-800 border-rose-200",
 };
 
 function getWibGreeting(hour: number): string {
@@ -154,38 +156,47 @@ export default function MobileHomePage() {
   }
 
   const { user, activeAttendance, monthlySummary } = data;
-  const avatarSrc = getAvatarImage(user.position?.name, user.gender);
+  const avatarSrc = getAvatarImage(
+    user.position?.name,
+    user.gender,
+    user.avatarUrl
+  );
 
+  const isLiburMarkedToday = activeAttendance?.status === "LIBUR";
   const isLeaveToday =
     activeAttendance &&
     ["IZIN", "SAKIT", "CUTI"].includes(activeAttendance.status);
   const hasCheckedIn = Boolean(activeAttendance?.checkInTime);
   const hasCheckedOut = Boolean(activeAttendance?.checkOutTime);
   const isHolidayToday = Boolean(
-    data.isHolidayToday && !hasCheckedIn && !isLeaveToday
+    data.isHolidayToday && !hasCheckedIn && !isLeaveToday && !isLiburMarkedToday
   );
 
-  const heroTitle = isLeaveToday
-    ? `Status: ${activeAttendance?.status}`
-    : isHolidayToday
-      ? "Hari Ini Hari Libur"
-      : !hasCheckedIn
-        ? "Siap Bertugas Hari Ini"
-        : !hasCheckedOut
-          ? "Sedang Bertugas"
-          : "Tugas Hari Ini Selesai";
+  const heroTitle = isLiburMarkedToday
+    ? "Hari Ini Jadwal Libur"
+    : isLeaveToday
+      ? `Status: ${activeAttendance?.status}`
+      : isHolidayToday
+        ? "Hari Ini Hari Libur"
+        : !hasCheckedIn
+          ? "Siap Bertugas Hari Ini"
+          : !hasCheckedOut
+            ? "Sedang Bertugas"
+            : "Tugas Hari Ini Selesai";
 
   const isSecurity = (user.position?.name ?? "")
     .toLowerCase()
     .includes("security");
   const displayShift = activeAttendance?.shift ?? (isSecurity ? null : user.shift);
-  const heroSubtitle = isHolidayToday
-    ? `${user.position?.name || "Outsourcing"} • Libur rutin (${data.offDaysLabel || "Sabtu, Minggu"}) — Tidak perlu absen hari ini`
-    : displayShift
-      ? `${user.position?.name || "Outsourcing"} • ${displayShift.name} (${displayShift.startTime} - ${displayShift.endTime})`
-      : isSecurity
-        ? `${user.position?.name || "Security"} • Rolling Shift (08:00 - 20:00 / 20:00 - 08:00)`
-        : `${user.position?.name || "Outsourcing"} • ${user.site?.name || "BBPOM Palembang"}`;
+  const heroSubtitle = isLiburMarkedToday
+    ? `${user.position?.name || "Security"} • Jadwal libur rolling hari ini telah tercatat`
+    : isHolidayToday
+      ? `${user.position?.name || "Outsourcing"} • Libur rutin (${data.offDaysLabel || "Sabtu, Minggu"}) — Tidak perlu absen hari ini`
+      : displayShift
+        ? `${user.position?.name || "Outsourcing"} • ${displayShift.name} (${displayShift.startTime} - ${displayShift.endTime})`
+        : isSecurity
+          ? `${user.position?.name || "Security"} • Rolling Shift (08:00 - 20:00 / 20:00 - 08:00)`
+          : `${user.position?.name || "Outsourcing"} • ${user.site?.name || "BBPOM Palembang"}`;
 
   const ctaHref = "/m/profil";
   const ctaLabel = "Lihat Jadwal";

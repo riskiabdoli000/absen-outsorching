@@ -24,6 +24,7 @@ export async function GET() {
       nik: true,
       name: true,
       gender: true,
+      avatarUrl: true,
       email: true,
       phone: true,
       companyName: true,
@@ -212,7 +213,11 @@ export async function GET() {
     });
   }
 
-  const holidayInfo = getPositionHolidayToday(user.position?.offDays, now);
+  const holidayInfo = getPositionHolidayToday(
+    user.position?.offDays,
+    now,
+    user.position?.name
+  );
   const isWfhAllowedToday =
     !holidayInfo.isHoliday && isWfhScheduledToday(user.position?.wfhDays, now);
   const wfhScheduleLabel = formatWfhDaysLabel(user.position?.wfhDays);

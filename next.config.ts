@@ -4,6 +4,14 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  async rewrites() {
+    return [
+      {
+        source: "/uploads/:folder(attendances|leaves|avatars)/:file",
+        destination: "/api/uploads/:folder/:file",
+      },
+    ];
+  },
 };
 
 export default nextConfig;

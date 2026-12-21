@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import {
   calculateWorkMinutes,
   getWibDateString,
+  isValidMonthString,
   parseDateOnly,
 } from "@/lib/time";
 
@@ -12,6 +13,7 @@ export interface MonthlyReportRow {
   nik: string;
   name: string;
   gender: "LAKI_LAKI" | "PEREMPUAN" | null;
+  avatarUrl: string | null;
   companyName: string;
   position: string;
   site: string;
@@ -22,6 +24,7 @@ export interface MonthlyReportRow {
   izin: number;
   sakit: number;
   cuti: number;
+  libur: number;
   alpha: number;
   totalWorkMinutes: number;
 }
@@ -33,6 +36,7 @@ export interface MonthlyReportTotals {
   izin: number;
   sakit: number;
   cuti: number;
+  libur: number;
   alpha: number;
   totalWorkMinutes: number;
 }
@@ -72,7 +76,7 @@ export async function getMonthlyReportData(params: {
   await ensureAutoAlphaSynced();
 
   const month =
-    params.monthParam && /^\d{4}-\d{2}$/.test(params.monthParam)
+    params.monthParam && isValidMonthString(params.monthParam)
       ? params.monthParam
       : getWibDateString(new Date()).slice(0, 7);
 
@@ -112,6 +116,7 @@ export async function getMonthlyReportData(params: {
         nik: true,
         name: true,
         gender: true,
+        avatarUrl: true,
         companyName: true,
         position: { select: { id: true, name: true } },
         site: { select: { id: true, name: true } },
@@ -152,6 +157,7 @@ export async function getMonthlyReportData(params: {
     let izin = 0;
     let sakit = 0;
     let cuti = 0;
+    let libur = 0;
     let alpha = 0;
     let totalWorkMinutes = 0;
 
@@ -161,6 +167,7 @@ export async function getMonthlyReportData(params: {
       else if (att.status === "IZIN") izin++;
       else if (att.status === "SAKIT") sakit++;
       else if (att.status === "CUTI") cuti++;
+      else if (att.status === "LIBUR") libur++;
       else if (att.status === "ALPHA") alpha++;
 
       totalWorkMinutes += calculateWorkMinutes(
@@ -174,6 +181,7 @@ export async function getMonthlyReportData(params: {
       nik: u.nik,
       name: u.name,
       gender: u.gender,
+      avatarUrl: u.avatarUrl,
       companyName: u.companyName ?? "-",
       position: u.position?.name ?? "-",
       site: u.site?.name ?? "-",
@@ -184,6 +192,7 @@ export async function getMonthlyReportData(params: {
       izin,
       sakit,
       cuti,
+      libur,
       alpha,
       totalWorkMinutes,
     };
@@ -207,6 +216,7 @@ export async function getMonthlyReportData(params: {
       acc.izin += r.izin;
       acc.sakit += r.sakit;
       acc.cuti += r.cuti;
+      acc.libur += r.libur;
       acc.alpha += r.alpha;
       acc.totalWorkMinutes += r.totalWorkMinutes;
       return acc;
@@ -218,6 +228,7 @@ export async function getMonthlyReportData(params: {
       izin: 0,
       sakit: 0,
       cuti: 0,
+      libur: 0,
       alpha: 0,
       totalWorkMinutes: 0,
     }

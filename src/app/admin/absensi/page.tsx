@@ -516,6 +516,7 @@ export default function AdminAbsensiPage() {
             <option value="IZIN">IZIN</option>
             <option value="SAKIT">SAKIT</option>
             <option value="CUTI">CUTI</option>
+            <option value="LIBUR">LIBUR</option>
             <option value="ALPHA">ALPHA</option>
           </select>
         </div>
@@ -677,7 +678,8 @@ export default function AdminAbsensiPage() {
                       <td className="px-3 py-3">
                         {(r.status === "IZIN" ||
                           r.status === "SAKIT" ||
-                          r.status === "CUTI") &&
+                          r.status === "CUTI" ||
+                          r.status === "LIBUR") &&
                         !r.checkInPhoto ? (
                           <div className="max-w-[175px] mx-auto rounded-xl border border-[#bfeaf2] bg-[#f4fafc] px-2.5 py-2 text-left space-y-1">
                             <span className="inline-block text-[9px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-white text-[#006b7f] border border-[#bfeaf2]">
@@ -790,7 +792,8 @@ export default function AdminAbsensiPage() {
                         </span>
                         {r.status === "IZIN" ||
                         r.status === "SAKIT" ||
-                        r.status === "CUTI" ? (
+                        r.status === "CUTI" ||
+                        r.status === "LIBUR" ? (
                           r.isOutsideRadius && (
                             <span className="block mt-1 text-[10px] font-bold text-[#006b7f] bg-[#eef8fb] border border-[#bfeaf2] rounded-full px-2 py-0.5 whitespace-nowrap">
                               Luar Area ({r.status})
@@ -817,9 +820,11 @@ export default function AdminAbsensiPage() {
                                   ? "bg-amber-50 text-amber-700 border-amber-200"
                                   : r.status === "SAKIT"
                                     ? "bg-orange-50 text-orange-700 border-orange-200"
-                                    : r.status === "ALPHA"
+                                    : r.status === "LIBUR"
                                       ? "bg-rose-50 text-rose-700 border-rose-200"
-                                      : "bg-sky-50 text-sky-700 border-sky-200"
+                                      : r.status === "ALPHA"
+                                        ? "bg-slate-100 text-slate-700 border-slate-300"
+                                        : "bg-sky-50 text-sky-700 border-sky-200"
                             }`}
                           >
                             {r.status}
@@ -1170,6 +1175,7 @@ export default function AdminAbsensiPage() {
                     <option value="IZIN">IZIN</option>
                     <option value="SAKIT">SAKIT</option>
                     <option value="CUTI">CUTI</option>
+                    <option value="LIBUR">LIBUR</option>
                     <option value="ALPHA">ALPHA</option>
                   </select>
                 </div>

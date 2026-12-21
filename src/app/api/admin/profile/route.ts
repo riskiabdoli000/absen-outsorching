@@ -1,7 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { Gender, Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/admin-guard";
-import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import {
+  SESSION_COOKIE_NAME,
+  shouldUseSecureCookie,
+  signSessionToken,
+} from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
@@ -35,7 +39,7 @@ export async function GET() {
   return NextResponse.json({ user });
 }
 
-export async function PATCH(request: Request) {
+export async function PATCH(request: NextRequest) {
   const auth = await requireAdmin();
   if (auth.errorResponse) return auth.errorResponse;
 
@@ -104,7 +108,7 @@ export async function PATCH(request: Request) {
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
-      secure: process.env.NODE_ENV === "production",
+      secure: shouldUseSecureCookie(request),
     });
 
     return response;

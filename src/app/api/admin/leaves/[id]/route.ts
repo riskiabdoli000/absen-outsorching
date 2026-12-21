@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { AttendanceStatus } from "@prisma/client";
 import { requireAdmin } from "@/lib/admin-guard";
+import { INDONESIA_HOLIDAYS } from "@/lib/holidays";
 import { prisma } from "@/lib/prisma";
+import { parseWfhDays } from "@/lib/wfh";
 
 export async function PATCH(
   request: Request,
@@ -30,7 +32,19 @@ export async function PATCH(
 
     const leave = await prisma.leaveRequest.findUnique({
       where: { id: leaveId },
-      include: { user: { select: { siteId: true, shiftId: true } } },
+      include: {
+        user: {
+          select: {
+            siteId: true,
+            shiftId: true,
+            position: {
+              select: {
+                offDays: true,
+              },
+            },
+          },
+        },
+      },
     });
 
     if (!leave) {
@@ -51,36 +65,80 @@ export async function PATCH(
         },
       });
 
-      // Jika disetujui dan user memiliki site, otomatis catat di tabel attendances tiap tanggal
+      const generatedNote = `${leave.type}: ${leave.reason}`;
+
+      // Jika disetujui dan user memiliki site, catat di tabel attendances tiap hari kerja
       if (status === "APPROVED" && leave.user.siteId) {
         const mappedStatus: AttendanceStatus = leave.type;
+        const positionOffDays = parseWfhDays(leave.user.position?.offDays);
         const current = new Date(leave.startDate);
         const end = new Date(leave.endDate);
 
         while (current <= end) {
           const dayDate = new Date(current);
-          await tx.attendance.upsert({
-            where: {
-              userId_date: {
-                userId: leave.userId,
-                date: dayDate,
+          const dateStr = dayDate.toISOString().slice(0, 10);
+          const dow = dayDate.getUTCDay();
+          const isHolidayOrOffDay =
+            Boolean(INDONESIA_HOLIDAYS[dateStr]) ||
+            positionOffDays.includes(dow);
+
+          if (!isHolidayOrOffDay) {
+            const existingAtt = await tx.attendance.findUnique({
+              where: {
+                userId_date: {
+                  userId: leave.userId,
+                  date: dayDate,
+                },
               },
-            },
-            update: {
-              status: mappedStatus,
-              notes: `${leave.type}: ${leave.reason}`,
-            },
-            create: {
-              userId: leave.userId,
-              siteId: leave.user.siteId,
-              shiftId: leave.user.shiftId,
-              date: dayDate,
-              status: mappedStatus,
-              notes: `${leave.type}: ${leave.reason}`,
-            },
-          });
+              select: {
+                id: true,
+                status: true,
+              },
+            });
+
+            // Jangan menimpa catatan hadir / terlambat karyawan yang sudah masuk
+            if (
+              existingAtt &&
+              existingAtt.status !== "HADIR" &&
+              existingAtt.status !== "TERLAMBAT"
+            ) {
+              await tx.attendance.update({
+                where: { id: existingAtt.id },
+                data: {
+                  status: mappedStatus,
+                  notes: generatedNote,
+                },
+              });
+            } else if (!existingAtt) {
+              await tx.attendance.create({
+                data: {
+                  userId: leave.userId,
+                  siteId: leave.user.siteId,
+                  shiftId: leave.user.shiftId,
+                  date: dayDate,
+                  status: mappedStatus,
+                  notes: generatedNote,
+                },
+              });
+            }
+          }
+
           current.setUTCDate(current.getUTCDate() + 1);
         }
+      } else if (status === "REJECTED" && leave.status === "APPROVED") {
+        // Bersihkan record izin sintetis jika pengajuan yang sebelumnya disetujui dibatalkan/ditolak
+        await tx.attendance.deleteMany({
+          where: {
+            userId: leave.userId,
+            date: {
+              gte: leave.startDate,
+              lte: leave.endDate,
+            },
+            status: leave.type,
+            checkInTime: null,
+            notes: generatedNote,
+          },
+        });
       }
 
       return updatedLeave;

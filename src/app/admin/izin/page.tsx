@@ -28,6 +28,7 @@ interface LeaveRow {
     nik: string;
     name: string;
     gender?: "LAKI_LAKI" | "PEREMPUAN" | null;
+    avatarUrl?: string | null;
     position: { name: string } | null;
     site: { name: string } | null;
   };
@@ -365,7 +366,8 @@ export default function AdminIzinPage() {
                 leaves.map((lv) => {
                   const avatarSrc = getAvatarImage(
                     lv.user.position?.name,
-                    lv.user.gender
+                    lv.user.gender,
+                    lv.user.avatarUrl
                   );
                   const days = calcDaysInclusive(lv.startDate, lv.endDate);
 

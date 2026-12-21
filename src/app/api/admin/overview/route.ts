@@ -3,7 +3,7 @@ import { requireAdmin } from "@/lib/admin-guard";
 import { ensureAutoAlphaSynced } from "@/lib/auto-alpha";
 import { prisma } from "@/lib/prisma";
 import { getTodayDateOnly, getWibDateString } from "@/lib/time";
-import { isOffDayScheduledToday } from "@/lib/wfh";
+import { getPositionHolidayToday } from "@/lib/holidays";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -34,6 +34,7 @@ export async function GET() {
               name: true,
               role: true,
               gender: true,
+              avatarUrl: true,
               position: { select: { name: true } },
             },
           },
@@ -52,12 +53,14 @@ export async function GET() {
   let hadirCount = 0;
   let terlambatCount = 0;
   let izinCount = 0;
+  let alphaCount = 0;
   let deviceMismatchCount = 0;
 
   const attByUser = new Map(todayAttendances.map((a) => [a.userId, a]));
 
   const isHolidayForEmployee = (emp: (typeof employees)[number]) =>
-    isOffDayScheduledToday(emp.position?.offDays, now);
+    getPositionHolidayToday(emp.position?.offDays, now, emp.position?.name)
+      .isHoliday;
 
   let liburCount = 0;
   for (const emp of employees) {
@@ -70,6 +73,8 @@ export async function GET() {
     if (att.isDeviceMismatch) deviceMismatchCount++;
     if (att.status === "HADIR") hadirCount++;
     else if (att.status === "TERLAMBAT") terlambatCount++;
+    else if (att.status === "ALPHA") alphaCount++;
+    else if (att.status === "LIBUR") liburCount++;
     else if (
       att.status === "IZIN" ||
       att.status === "SAKIT" ||
@@ -81,7 +86,8 @@ export async function GET() {
 
   const belumAbsenCount = Math.max(
     0,
-    employees.length - (hadirCount + terlambatCount + izinCount + liburCount)
+    employees.length -
+      (hadirCount + terlambatCount + izinCount + alphaCount + liburCount)
   );
 
   // Breakdown per jabatan
@@ -90,6 +96,7 @@ export async function GET() {
     let posHadir = 0;
     let posTerlambat = 0;
     let posIzin = 0;
+    let posAlpha = 0;
     let posLibur = 0;
 
     for (const emp of posEmployees) {
@@ -100,6 +107,8 @@ export async function GET() {
       }
       if (att.status === "HADIR") posHadir++;
       else if (att.status === "TERLAMBAT") posTerlambat++;
+      else if (att.status === "ALPHA") posAlpha++;
+      else if (att.status === "LIBUR") posLibur++;
       else if (
         att.status === "IZIN" ||
         att.status === "SAKIT" ||
@@ -116,10 +125,12 @@ export async function GET() {
       hadir: posHadir,
       terlambat: posTerlambat,
       izin: posIzin,
+      alpha: posAlpha,
       libur: posLibur,
       belumAbsen: Math.max(
         0,
-        posEmployees.length - (posHadir + posTerlambat + posIzin + posLibur)
+        posEmployees.length -
+          (posHadir + posTerlambat + posIzin + posAlpha + posLibur)
       ),
     };
   });
@@ -157,6 +168,7 @@ export async function GET() {
       nik: att.user.nik,
       name: att.user.name,
       gender: att.user.gender,
+      avatarUrl: att.user.avatarUrl,
       position: att.user.position?.name ?? "-",
       shiftName: att.shift?.name ?? "-",
       shiftStartTime: att.shift?.startTime ?? null,
@@ -173,6 +185,7 @@ export async function GET() {
       hadir: hadirCount,
       terlambat: terlambatCount,
       izin: izinCount,
+      alpha: alphaCount,
       belumAbsen: belumAbsenCount,
       pendingLeaves: pendingLeavesCount,
       deviceMismatchCount,

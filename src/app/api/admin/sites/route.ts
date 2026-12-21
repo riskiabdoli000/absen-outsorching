@@ -95,10 +95,19 @@ export async function POST(request: Request) {
       !clientName ||
       !address ||
       !Number.isFinite(latitude) ||
-      !Number.isFinite(longitude)
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180 ||
+      !Number.isFinite(radiusMeters) ||
+      radiusMeters < 10
     ) {
       return NextResponse.json(
-        { error: "Nama site, klien, alamat, dan koordinat wajib diisi." },
+        {
+          error:
+            "Nama site, klien, alamat, koordinat GPS valid (-90..90, -180..180), dan radius (>= 10 m) wajib diisi.",
+        },
         { status: 400 }
       );
     }

@@ -3,7 +3,12 @@ import { AttendanceStatus, Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/admin-guard";
 import { ensureAutoAlphaSynced, processAlphaForRange } from "@/lib/auto-alpha";
 import { prisma } from "@/lib/prisma";
-import { getWibDateString, parseDateOnly } from "@/lib/time";
+import {
+  getWibDateString,
+  parseDateOnly,
+  parseValidDateOnly,
+  parseValidDateTime,
+} from "@/lib/time";
 
 export async function GET(request: Request) {
   const auth = await requireAdmin();
@@ -146,15 +151,51 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const userId = Number(body.userId);
-    const dateStr = String(body.date ?? "");
-    const status = (body.status ?? "HADIR") as AttendanceStatus;
+    const dateStr = String(body.date ?? "").trim();
+    const rawStatus = body.status ?? "HADIR";
+    const validStatuses = Object.values(AttendanceStatus) as string[];
+    if (typeof rawStatus !== "string" || !validStatuses.includes(rawStatus)) {
+      return NextResponse.json(
+        { error: "Status absensi tidak valid." },
+        { status: 400 }
+      );
+    }
+    const status = rawStatus as AttendanceStatus;
     const notes = body.notes ? String(body.notes).trim() : null;
-    const checkInTime = body.checkInTime ? new Date(body.checkInTime) : null;
-    const checkOutTime = body.checkOutTime ? new Date(body.checkOutTime) : null;
 
-    if (!Number.isInteger(userId) || !dateStr) {
+    let checkInTime: Date | null = null;
+    if (body.checkInTime) {
+      checkInTime = parseValidDateTime(body.checkInTime);
+      if (!checkInTime) {
+        return NextResponse.json(
+          { error: "Format waktu check-in tidak valid." },
+          { status: 400 }
+        );
+      }
+    }
+
+    let checkOutTime: Date | null = null;
+    if (body.checkOutTime) {
+      checkOutTime = parseValidDateTime(body.checkOutTime);
+      if (!checkOutTime) {
+        return NextResponse.json(
+          { error: "Format waktu check-out tidak valid." },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (!Number.isInteger(userId) || userId <= 0 || !dateStr) {
       return NextResponse.json(
         { error: "Karyawan dan tanggal wajib dipilih." },
+        { status: 400 }
+      );
+    }
+
+    const dateOnly = parseValidDateOnly(dateStr);
+    if (!dateOnly) {
+      return NextResponse.json(
+        { error: "Format tanggal absensi tidak valid (YYYY-MM-DD)." },
         { status: 400 }
       );
     }
@@ -170,8 +211,6 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-
-    const dateOnly = parseDateOnly(dateStr);
 
     const record = await prisma.attendance.upsert({
       where: {

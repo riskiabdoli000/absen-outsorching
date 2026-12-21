@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getWibDateString, parseDateOnly } from "@/lib/time";
+import { getWibDateString, isValidMonthString, parseDateOnly } from "@/lib/time";
 
 export async function GET(request: Request) {
   const session = await getSession();
@@ -13,9 +13,9 @@ export async function GET(request: Request) {
   const monthParam =
     searchParams.get("month") || getWibDateString(new Date()).slice(0, 7);
 
-  if (!/^\d{4}-\d{2}$/.test(monthParam)) {
+  if (!isValidMonthString(monthParam)) {
     return NextResponse.json(
-      { error: "Format bulan harus YYYY-MM." },
+      { error: "Format bulan harus YYYY-MM (01-12)." },
       { status: 400 }
     );
   }

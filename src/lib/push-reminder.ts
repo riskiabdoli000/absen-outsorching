@@ -152,31 +152,59 @@ export async function runPushReminderCycle(
     );
     const hasApprovedLeaveToday = user.leaveRequests.length > 0;
     const positionOffDays = parseWfhDays(user.position?.offDays);
-    const isHolidayToday =
-      isNationalHoliday || positionOffDays.includes(todayDow);
+    const isSecurity = (user.position?.name ?? "")
+      .toLowerCase()
+      .includes("security");
+    // Petugas Security rolling tetap masuk saat tanggal merah kecuali offDays diatur khusus
+    const isHolidayToday = isSecurity
+      ? positionOffDays.includes(todayDow)
+      : isNationalHoliday || positionOffDays.includes(todayDow);
 
     const hasLog = (targetDate: Date, logType: string) =>
       user.pushNotificationLogs.some(
         (l) => l.date.getTime() === targetDate.getTime() && l.type === logType
       );
 
-    // 1. Pengingat ABSEN MASUK
-    if (!isHolidayToday && !todayAtt && !hasApprovedLeaveToday && user.shift) {
-      const isSecurity = (user.position?.name ?? "")
-        .toLowerCase()
-        .includes("security");
+    const openToday =
+      todayAtt &&
+      todayAtt.checkInTime &&
+      !todayAtt.checkOutTime &&
+      (todayAtt.status === "HADIR" || todayAtt.status === "TERLAMBAT")
+        ? todayAtt
+        : null;
+    const openYesterdayOvernight =
+      !openToday &&
+      yesterdayAtt &&
+      yesterdayAtt.shift?.isOvernight &&
+      yesterdayAtt.checkInTime &&
+      !yesterdayAtt.checkOutTime &&
+      (yesterdayAtt.status === "HADIR" ||
+        yesterdayAtt.status === "TERLAMBAT")
+        ? yesterdayAtt
+        : null;
+
+    // 1. Pengingat ABSEN MASUK (jangan kirim bila sedang berjalan shift malam dari kemarin)
+    if (
+      !isHolidayToday &&
+      !todayAtt &&
+      !openYesterdayOvernight &&
+      !hasApprovedLeaveToday &&
+      (isSecurity || user.shift)
+    ) {
       const candidateShifts = isSecurity
         ? [
             { name: "Security Shift Pagi", startTime: "08:00", tolerance: 30 },
             { name: "Security Shift Malam", startTime: "20:00", tolerance: 30 },
           ]
-        : [
-            {
-              name: user.shift.name,
-              startTime: user.shift.startTime,
-              tolerance: user.shift.lateToleranceMinutes,
-            },
-          ];
+        : user.shift
+          ? [
+              {
+                name: user.shift.name,
+                startTime: user.shift.startTime,
+                tolerance: user.shift.lateToleranceMinutes,
+              },
+            ]
+          : [];
 
       if (!hasLog(todayDate, "CHECK_IN_REMINDER")) {
         const matchedShift = candidateShifts.find((s) => {
@@ -218,62 +246,46 @@ export async function runPushReminderCycle(
 
     // 2. Pengingat ABSEN PULANG (jika sudah check-in namun belum check-out)
     if (setting.checkOutEnabled) {
-      const openToday =
-        todayAtt &&
-        todayAtt.checkInTime &&
-        !todayAtt.checkOutTime &&
-        (todayAtt.status === "HADIR" || todayAtt.status === "TERLAMBAT")
-          ? todayAtt
-          : null;
-      const openYesterdayOvernight =
-        !openToday &&
-        yesterdayAtt &&
-        yesterdayAtt.shift?.isOvernight &&
-        yesterdayAtt.checkInTime &&
-        !yesterdayAtt.checkOutTime &&
-        (yesterdayAtt.status === "HADIR" ||
-          yesterdayAtt.status === "TERLAMBAT")
-          ? yesterdayAtt
-          : null;
-
       const openAtt = openToday || openYesterdayOvernight;
       const activeShift = openAtt?.shift ?? user.shift;
 
-      if (openAtt && activeShift) {
-        const shouldCheckNow =
-          openAtt === openYesterdayOvernight || !activeShift.isOvernight;
+      if (openAtt && activeShift && !hasLog(openAtt.date, "CHECK_OUT_REMINDER")) {
+        const endMin = parseTimeToMinutes(activeShift.endTime);
+        const wibOffsetMs = 7 * 60 * 60 * 1000;
+        const attMidnightUtcMs = openAtt.date.getTime() - wibOffsetMs;
+        const overnightOffsetMs = activeShift.isOvernight
+          ? 24 * 60 * 60 * 1000
+          : 0;
+        const shiftEndUtcMs =
+          attMidnightUtcMs + overnightOffsetMs + endMin * 60 * 1000;
+        const remindFromMs =
+          shiftEndUtcMs - setting.checkOutMinutesBefore * 60 * 1000;
+        const remindUntilMs = shiftEndUtcMs + 45 * 60 * 1000;
+        const nowMs = now.getTime();
 
-        if (shouldCheckNow && !hasLog(openAtt.date, "CHECK_OUT_REMINDER")) {
-          const endMin = parseTimeToMinutes(activeShift.endTime);
-          const targetOutMin = Math.max(
-            0,
-            endMin - setting.checkOutMinutesBefore
-          );
+        if (nowMs >= remindFromMs && nowMs <= remindUntilMs) {
+          const outText =
+            setting.checkOutMinutesBefore > 0
+              ? `${setting.checkOutMinutesBefore} menit lagi jam pulang (${activeShift.endTime} WIB)`
+              : `jam pulang (${activeShift.endTime} WIB) telah tiba`;
+          const res = await sendPushToSubscriptions(user.pushSubscriptions, {
+            title: "Pengingat Absen Pulang — BBPOM Palembang",
+            body: `Halo ${user.name}, ${outText}. Jangan lupa melakukan absen pulang.`,
+            url: "/m/absen",
+            tag: `checkout-${openAtt.date.toISOString().slice(0, 10)}`,
+          });
 
-          if (currentWibMin >= targetOutMin && currentWibMin <= endMin + 45) {
-            const outText =
-              setting.checkOutMinutesBefore > 0
-                ? `${setting.checkOutMinutesBefore} menit lagi jam pulang (${activeShift.endTime} WIB)`
-                : `jam pulang (${activeShift.endTime} WIB) telah tiba`;
-            const res = await sendPushToSubscriptions(user.pushSubscriptions, {
-              title: "Pengingat Absen Pulang — BBPOM Palembang",
-              body: `Halo ${user.name}, ${outText}. Jangan lupa melakukan absen pulang.`,
-              url: "/m/absen",
-              tag: `checkout-${openAtt.date.toISOString().slice(0, 10)}`,
-            });
-
-            if (res.sent > 0) {
-              await prisma.pushNotificationLog
-                .create({
-                  data: {
-                    userId: user.id,
-                    date: openAtt.date,
-                    type: "CHECK_OUT_REMINDER",
-                  },
-                })
-                .catch(() => {});
-              checkOutSent++;
-            }
+          if (res.sent > 0) {
+            await prisma.pushNotificationLog
+              .create({
+                data: {
+                  userId: user.id,
+                  date: openAtt.date,
+                  type: "CHECK_OUT_REMINDER",
+                },
+              })
+              .catch(() => {});
+            checkOutSent++;
           }
         }
       }
@@ -288,6 +300,11 @@ export async function runPushReminderCycle(
 }
 
 export function startPushReminderScheduler() {
+  if (process.env.DISABLE_IN_APP_PUSH_SCHEDULER === "true") return;
+  // Di mode cluster PM2, jalankan scheduler hanya pada worker utama (instance 0)
+  if (process.env.NODE_APP_INSTANCE && process.env.NODE_APP_INSTANCE !== "0") {
+    return;
+  }
   if (globalForReminder.__pushReminderInterval) return;
 
   const tick = async () => {

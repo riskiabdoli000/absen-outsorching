@@ -229,9 +229,9 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
                   Catat kehadiran lebih mudah dan akurat
                   <br />
                   <span className="font-semibold text-[#007c92]">
-                    PT Dapensi Trio Usaha
+                    Balai Besar POM di Palembang
                   </span>{" "}
-                  &bull; BBPOM Palembang
+                  {/* &bull; BBPOM Palembang */}
                 </p>
 
                 <div className="mt-5 space-y-2.5 max-w-[280px] mx-auto">
@@ -344,7 +344,7 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
             </div>
 
             <p className="text-center text-[11px] text-[#567079]/75 pt-3 shrink-0">
-              &copy; {new Date().getFullYear()} PT Dapensi Trio Usaha
+              &copy; {new Date().getFullYear()} BBPOM DI PALEMBANG
             </p>
           </div>
         </div>

@@ -10,11 +10,48 @@ export interface SessionPayload {
   role: "ADMIN" | "OUTSOURCING";
 }
 
+const DEV_FALLBACK_SECRET = "absensi-bbpom-palembang-dev-only-secret-key";
+
 function getSecretKey(): Uint8Array {
-  const secret =
-    process.env.JWT_SECRET ||
-    "absensi-bbpom-palembang-dapensi-fallback-secret-key";
-  return new TextEncoder().encode(secret);
+  const envSecret = process.env.JWT_SECRET?.trim();
+  if (envSecret) {
+    return new TextEncoder().encode(envSecret);
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "JWT_SECRET environment variable wajib diatur saat berjalan di production."
+    );
+  }
+  return new TextEncoder().encode(DEV_FALLBACK_SECRET);
+}
+
+export function shouldUseSecureCookie(request: {
+  headers: Headers;
+  nextUrl?: { protocol: string };
+  url?: string;
+}): boolean {
+  const envOverride = process.env.COOKIE_SECURE?.trim().toLowerCase();
+  if (envOverride === "true") return true;
+  if (envOverride === "false") return false;
+
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (forwardedProto) {
+    return forwardedProto === "https";
+  }
+
+  if (request.nextUrl?.protocol) {
+    return request.nextUrl.protocol === "https:";
+  }
+
+  if (request.url) {
+    return request.url.startsWith("https://");
+  }
+
+  return false;
 }
 
 export async function signSessionToken(payload: SessionPayload): Promise<string> {

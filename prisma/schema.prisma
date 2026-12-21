@@ -23,6 +23,7 @@ enum AttendanceStatus {
   IZIN
   SAKIT
   CUTI
+  LIBUR
   ALPHA
 }
 
@@ -89,6 +90,7 @@ model User {
   nik                      String         @unique @db.VarChar(25)
   name                     String         @db.VarChar(150)
   gender                   Gender?
+  avatarUrl                String?        @db.VarChar(255)
   email                    String?        @unique @db.VarChar(150)
   phone                    String?        @db.VarChar(30)
   passwordHash             String         @db.VarChar(255)
@@ -128,7 +130,7 @@ model Attendance {
   userId             Int
   user               User             @relation("UserAttendances", fields: [userId], references: [id], onDelete: Cascade)
   siteId             Int
-  site               Site             @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  site               Site             @relation(fields: [siteId], references: [id], onDelete: Restrict)
   shiftId            Int?
   shift              Shift?           @relation(fields: [shiftId], references: [id], onDelete: SetNull)
   date               DateTime         @db.Date

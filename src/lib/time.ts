@@ -27,6 +27,45 @@ export function parseDateOnly(dateStr: string): Date {
   return new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
 }
 
+/**
+ * Memvalidasi dan mengonversi tanggal YYYY-MM-DD secara ketat (menolak 2026-02-31, 2026-13-01, dll).
+ */
+export function parseValidDateOnly(dateStr: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const parsed = new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== dateStr
+  ) {
+    return null;
+  }
+  return parsed;
+}
+
+/**
+ * Mengonversi nilai datetime ISO/string menjadi Date valid atau null jika invalid.
+ */
+export function parseValidDateTime(value: unknown): Date | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/**
+ * Memvalidasi string jam format HH:mm (00:00 - 23:59).
+ */
+export function isValidTimeHHMM(value: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+/**
+ * Memvalidasi format bulan YYYY-MM dengan bulan 01-12.
+ */
+export function isValidMonthString(value: string): boolean {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
 export function getTodayDateOnly(now: Date = new Date()): Date {
   return parseDateOnly(getWibDateString(now));
 }

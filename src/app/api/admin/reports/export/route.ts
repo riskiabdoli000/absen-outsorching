@@ -3,7 +3,11 @@ import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { requireAdmin } from "@/lib/admin-guard";
-import { formatDuration, getWibDateString } from "@/lib/time";
+import {
+  formatDuration,
+  getWibDateString,
+  isValidMonthString,
+} from "@/lib/time";
 import {
   formatShiftDisplay,
   getMonthlyReportData,
@@ -48,33 +52,34 @@ async function buildExcelReport(
     views: [{ showGridLines: true }],
   });
 
-  // Lebar kolom (13 kolom: A..M)
+  // Lebar kolom (14 kolom: A..N)
   ws.columns = [
     { key: "no", width: 6 },
     { key: "nik", width: 21 },
-    { key: "name", width: 31 },
+    { key: "name", width: 30 },
     { key: "position", width: 19 },
     { key: "shift", width: 27 },
-    { key: "hadir", width: 10 },
-    { key: "terlambat", width: 12 },
-    { key: "totalMasuk", width: 14 },
+    { key: "hadir", width: 9 },
+    { key: "terlambat", width: 11 },
+    { key: "totalMasuk", width: 13 },
     { key: "izin", width: 9 },
     { key: "sakit", width: 9 },
     { key: "cuti", width: 9 },
+    { key: "libur", width: 9 },
     { key: "alpha", width: 9 },
     { key: "jamKerja", width: 17 },
   ];
 
   applyExcelKopSurat({
     ws,
-    totalCols: 13,
+    totalCols: 14,
     siteAddress: report.siteAddress,
   });
 
   ws.getRow(6).height = 10;
 
   // Judul & Metadata Laporan (Row 7 - 9)
-  ws.mergeCells("A7:M7");
+  ws.mergeCells("A7:N7");
   ws.getRow(7).height = 25;
   const titleCell = ws.getCell("A7");
   titleCell.value = "LAPORAN REKAPITULASI ABSENSI BULANAN";
@@ -91,7 +96,7 @@ async function buildExcelReport(
     fgColor: { argb: "FFEEF8FB" },
   };
 
-  ws.mergeCells("A8:M8");
+  ws.mergeCells("A8:N8");
   ws.getRow(8).height = 20;
   const subCell = ws.getCell("A8");
   subCell.value = `Periode: ${report.monthTitle}   |   Jabatan: ${report.positionLabel}   |   Lokasi: ${report.siteLabel}`;
@@ -108,7 +113,7 @@ async function buildExcelReport(
     fgColor: { argb: "FFEEF8FB" },
   };
 
-  ws.mergeCells("A9:M9");
+  ws.mergeCells("A9:N9");
   ws.getRow(9).height = 19;
   const metaCell = ws.getCell("A9");
   metaCell.value = `Total Personel: ${report.rows.length} Orang   •   Total Kehadiran: ${report.totals.totalMasuk} Kali   •   Akumulasi Jam Kerja: ${report.totals.totalWorkMinutes > 0 ? formatDuration(report.totals.totalWorkMinutes) : "0j 0m"}   •   Dicetak: ${printed.dateTime}`;
@@ -125,14 +130,14 @@ async function buildExcelReport(
   };
 
   for (let r = 7; r <= 9; r++) {
-    for (let c = 1; c <= 13; c++) {
+    for (let c = 1; c <= 14; c++) {
       ws.getRow(r).getCell(c).border = {
         top: r === 7 ? { style: "thin", color: { argb: "FFBFEAF2" } } : undefined,
         bottom:
           r === 9 ? { style: "thin", color: { argb: "FFBFEAF2" } } : undefined,
         left: c === 1 ? { style: "thin", color: { argb: "FFBFEAF2" } } : undefined,
         right:
-          c === 13 ? { style: "thin", color: { argb: "FFBFEAF2" } } : undefined,
+          c === 14 ? { style: "thin", color: { argb: "FFBFEAF2" } } : undefined,
       };
     }
   }
@@ -152,6 +157,7 @@ async function buildExcelReport(
     "Izin",
     "Sakit",
     "Cuti",
+    "Libur",
     "Alpha",
     "Total Jam Kerja",
   ];
@@ -208,6 +214,7 @@ async function buildExcelReport(
       r.izin,
       r.sakit,
       r.cuti,
+      r.libur,
       r.alpha,
       formatDuration(r.totalWorkMinutes),
     ];
@@ -226,7 +233,7 @@ async function buildExcelReport(
 
       let textColor = "FF0F2A33";
       let isBold = false;
-      if (colIdx === 2 || colIdx === 12) isBold = true;
+      if (colIdx === 2 || colIdx === 13) isBold = true;
       if (colIdx === 3) {
         textColor = "FF007C92";
         isBold = true;
@@ -257,7 +264,7 @@ async function buildExcelReport(
         horizontal:
           colIdx === 2 || colIdx === 3 || colIdx === 4
             ? "left"
-            : colIdx === 12
+            : colIdx === 13
               ? "right"
               : "center",
       };
@@ -284,13 +291,14 @@ async function buildExcelReport(
   totalRow.getCell(9).value = report.totals.izin;
   totalRow.getCell(10).value = report.totals.sakit;
   totalRow.getCell(11).value = report.totals.cuti;
-  totalRow.getCell(12).value = report.totals.alpha;
-  totalRow.getCell(13).value =
+  totalRow.getCell(12).value = report.totals.libur;
+  totalRow.getCell(13).value = report.totals.alpha;
+  totalRow.getCell(14).value =
     report.totals.totalWorkMinutes > 0
       ? formatDuration(report.totals.totalWorkMinutes)
       : "0j 0m";
 
-  for (let c = 1; c <= 13; c++) {
+  for (let c = 1; c <= 14; c++) {
     const cell = totalRow.getCell(c);
     cell.fill = {
       type: "pattern",
@@ -301,11 +309,11 @@ async function buildExcelReport(
       name: "Calibri",
       size: 10,
       bold: true,
-      color: { argb: c === 8 || c === 13 ? "FF006B7F" : "FF0F2A33" },
+      color: { argb: c === 8 || c === 14 ? "FF006B7F" : "FF0F2A33" },
     };
     cell.alignment = {
       vertical: "middle",
-      horizontal: c === 1 ? "left" : c === 13 ? "right" : "center",
+      horizontal: c === 1 ? "left" : c === 14 ? "right" : "center",
     };
     cell.border = {
       top: { style: "medium", color: { argb: "FF007C92" } },
@@ -318,8 +326,8 @@ async function buildExcelReport(
   applyExcelSignature({
     ws,
     startRow: totalRowNum + 3,
-    startCol: 10,
-    endCol: 13,
+    startCol: 11,
+    endCol: 14,
     dateOnly: printed.dateOnly,
   });
 
@@ -397,6 +405,7 @@ async function buildPdfReport(
     String(r.izin),
     String(r.sakit),
     String(r.cuti),
+    String(r.libur),
     String(r.alpha),
     formatDuration(r.totalWorkMinutes),
   ]);
@@ -414,6 +423,7 @@ async function buildPdfReport(
       String(report.totals.izin),
       String(report.totals.sakit),
       String(report.totals.cuti),
+      String(report.totals.libur),
       String(report.totals.alpha),
       report.totals.totalWorkMinutes > 0
         ? formatDuration(report.totals.totalWorkMinutes)
@@ -437,6 +447,7 @@ async function buildPdfReport(
         "Izin",
         "Sakit",
         "Cuti",
+        "Libur",
         "Alpha",
         "Jam Kerja",
       ],
@@ -448,7 +459,7 @@ async function buildPdfReport(
             [
               {
                 content: "Tidak ada data absensi untuk filter yang dipilih.",
-                colSpan: 13,
+                colSpan: 14,
                 styles: { halign: "center" as const },
               },
             ],
@@ -487,26 +498,27 @@ async function buildPdfReport(
     columnStyles: {
       0: { halign: "center", cellWidth: 9 },
       1: { halign: "center", cellWidth: 31 },
-      2: { halign: "left", cellWidth: 42, fontStyle: "bold" },
-      3: { halign: "left", cellWidth: 27, textColor: [0, 124, 146], fontStyle: "bold" },
-      4: { halign: "left", cellWidth: 39 },
-      5: { halign: "center", cellWidth: 13, textColor: [4, 120, 87], fontStyle: "bold" },
-      6: { halign: "center", cellWidth: 16, textColor: [180, 83, 9], fontStyle: "bold" },
+      2: { halign: "left", cellWidth: 41, fontStyle: "bold" },
+      3: { halign: "left", cellWidth: 26, textColor: [0, 124, 146], fontStyle: "bold" },
+      4: { halign: "left", cellWidth: 37 },
+      5: { halign: "center", cellWidth: 12, textColor: [4, 120, 87], fontStyle: "bold" },
+      6: { halign: "center", cellWidth: 15, textColor: [180, 83, 9], fontStyle: "bold" },
       7: {
         halign: "center",
-        cellWidth: 17,
+        cellWidth: 16,
         fillColor: [230, 247, 250],
         textColor: [0, 107, 127],
         fontStyle: "bold",
       },
-      8: { halign: "center", cellWidth: 11 },
-      9: { halign: "center", cellWidth: 11 },
-      10: { halign: "center", cellWidth: 11 },
-      11: { halign: "center", cellWidth: 12 },
-      12: { halign: "right", cellWidth: 30, fontStyle: "bold" },
+      8: { halign: "center", cellWidth: 10 },
+      9: { halign: "center", cellWidth: 10 },
+      10: { halign: "center", cellWidth: 10 },
+      11: { halign: "center", cellWidth: 11, textColor: [190, 18, 60], fontStyle: "bold" },
+      12: { halign: "center", cellWidth: 11 },
+      13: { halign: "right", cellWidth: 30, fontStyle: "bold" },
     },
     didParseCell: (data) => {
-      if (data.section === "foot" && data.column.index === 12) {
+      if (data.section === "foot" && data.column.index === 13) {
         data.cell.styles.halign = "right";
       }
     },
@@ -535,9 +547,9 @@ export async function GET(request: Request) {
   const positionId = searchParams.get("positionId");
   const search = searchParams.get("search");
 
-  if (!/^\d{4}-\d{2}$/.test(monthParam)) {
+  if (!isValidMonthString(monthParam)) {
     return NextResponse.json(
-      { error: "Format bulan harus YYYY-MM." },
+      { error: "Format bulan harus YYYY-MM (01-12)." },
       { status: 400 }
     );
   }

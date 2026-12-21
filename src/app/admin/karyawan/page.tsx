@@ -21,6 +21,7 @@ interface EmployeeRow {
   nik: string;
   name: string;
   gender: "LAKI_LAKI" | "PEREMPUAN" | null;
+  avatarUrl?: string | null;
   email: string | null;
   phone: string | null;
   companyName: string | null;
@@ -522,7 +523,11 @@ export default function AdminKaryawanPage() {
                 </tr>
               ) : (
                 users.map((u) => {
-                  const avatarSrc = getAvatarImage(u.position?.name, u.gender);
+                  const avatarSrc = getAvatarImage(
+                    u.position?.name,
+                    u.gender,
+                    u.avatarUrl
+                  );
                   const isSecurity = (u.position?.name || "")
                     .toLowerCase()
                     .includes("security");

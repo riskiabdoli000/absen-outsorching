@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -47,7 +47,7 @@ export default function MobileLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [prevPath, setPrevPath] = useState(pathname);
+  const prevPathRef = useRef(pathname);
   const [slideDir, setSlideDir] = useState<"forward" | "backward" | "none">(
     "none"
   );
@@ -89,16 +89,19 @@ export default function MobileLayout({
     }
   }
 
-  if (pathname !== prevPath) {
-    const prevIdx = getTabIndex(prevPath);
-    const nextIdx = getTabIndex(pathname);
-    setPrevPath(pathname);
-    if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
-      setSlideDir(nextIdx > prevIdx ? "forward" : "backward");
-    } else {
-      setSlideDir("none");
+  useLayoutEffect(() => {
+    const prevPath = prevPathRef.current;
+    if (pathname !== prevPath) {
+      const prevIdx = getTabIndex(prevPath);
+      const nextIdx = getTabIndex(pathname);
+      prevPathRef.current = pathname;
+      if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+        setSlideDir(nextIdx > prevIdx ? "forward" : "backward");
+      } else {
+        setSlideDir("none");
+      }
     }
-  }
+  }, [pathname]);
 
   const isActive = (href: string) => {
     if (href === "/m") return pathname === "/m";

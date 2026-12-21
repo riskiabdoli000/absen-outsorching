@@ -8,6 +8,7 @@ const AUTO_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
 
 const globalForAlpha = globalThis as unknown as {
   __autoAlphaLastSyncAt?: number;
+  __autoAlphaInFlight?: Promise<number> | null;
 };
 
 export interface AlphaCandidate {
@@ -271,7 +272,7 @@ export async function processAlphaForRange(params: {
 
 /**
  * Menjalankan sinkronisasi ALPHA otomatis (throttled per 5 menit) untuk
- * rentang 3 hari terakhir pada shift yang jam pulangnya sudah terlewati.
+ * rentang 14 hari terakhir pada shift yang jam pulangnya sudah terlewati.
  */
 export async function ensureAutoAlphaSynced(force = false): Promise<number> {
   const nowMs = Date.now();
@@ -283,21 +284,32 @@ export async function ensureAutoAlphaSynced(force = false): Promise<number> {
     return 0;
   }
 
+  if (globalForAlpha.__autoAlphaInFlight) {
+    return globalForAlpha.__autoAlphaInFlight;
+  }
+
   globalForAlpha.__autoAlphaLastSyncAt = nowMs;
 
-  try {
-    const now = new Date(nowMs);
-    const threeDaysAgo = new Date(nowMs - 2 * 24 * 60 * 60 * 1000);
-    const result = await processAlphaForRange({
-      startDateStr: getWibDateString(threeDaysAgo),
-      endDateStr: getWibDateString(now),
-      onlyFinishedShifts: true,
-      dryRun: false,
-      isManual: false,
-    });
-    return result.createdCount;
-  } catch (err) {
-    console.error("Auto-alpha sync error:", err);
-    return 0;
-  }
+  const task = (async () => {
+    try {
+      const now = new Date(nowMs);
+      const lookbackStart = new Date(nowMs - 13 * 24 * 60 * 60 * 1000);
+      const result = await processAlphaForRange({
+        startDateStr: getWibDateString(lookbackStart),
+        endDateStr: getWibDateString(now),
+        onlyFinishedShifts: true,
+        dryRun: false,
+        isManual: false,
+      });
+      return result.createdCount;
+    } catch (err) {
+      console.error("Auto-alpha sync error:", err);
+      return 0;
+    } finally {
+      globalForAlpha.__autoAlphaInFlight = null;
+    }
+  })();
+
+  globalForAlpha.__autoAlphaInFlight = task;
+  return task;
 }

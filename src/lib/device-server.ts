@@ -131,18 +131,6 @@ export async function evaluateAndBindEmployeeDevice(params: {
       };
     }
 
-    if (uniqueFingerprintOwner) {
-      return {
-        isDeviceMismatch: true,
-        isOwnedByOther: true,
-        deviceOwnerUserId: uniqueFingerprintOwner.id,
-        deviceOwnerName: uniqueFingerprintOwner.name,
-        deviceOwnerNik: uniqueFingerprintOwner.nik,
-        deviceMismatchNote: `Diduga memakai perangkat milik ${uniqueFingerprintOwner.name} (${uniqueFingerprintOwner.nik})`,
-        boundNow: false,
-      };
-    }
-
     if (!device.deviceId) {
       return {
         isDeviceMismatch: true,
@@ -246,11 +234,11 @@ export async function evaluateAndBindEmployeeDevice(params: {
   if (uniqueFingerprintOwner) {
     return {
       isDeviceMismatch: true,
-      isOwnedByOther: true,
+      isOwnedByOther: false,
       deviceOwnerUserId: uniqueFingerprintOwner.id,
       deviceOwnerName: uniqueFingerprintOwner.name,
       deviceOwnerNik: uniqueFingerprintOwner.nik,
-      deviceMismatchNote: `Diduga memakai perangkat milik ${uniqueFingerprintOwner.name} (${uniqueFingerprintOwner.nik})`,
+      deviceMismatchNote: `Menggunakan perangkat berbeda (ciri mirip perangkat ${uniqueFingerprintOwner.name} - ${uniqueFingerprintOwner.nik})`,
       boundNow: false,
     };
   }

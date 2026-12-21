@@ -79,6 +79,11 @@ const STATUS_STYLE: Record<
     dot: "bg-indigo-500",
     label: "Cuti",
   },
+  LIBUR: {
+    badge: "bg-rose-100 text-rose-800 border-rose-200",
+    dot: "bg-rose-400",
+    label: "Libur",
+  },
   ALPHA: {
     badge: "bg-slate-200 text-slate-700 border-slate-300",
     dot: "bg-slate-400",
@@ -199,6 +204,7 @@ export default function MobileHistoryPage() {
         if (rec.status === "HADIR" || rec.status === "TERLAMBAT") masuk++;
         else if (rec.status === "IZIN" || rec.status === "SAKIT") izinSakit++;
         else if (rec.status === "CUTI") cuti++;
+        else if (rec.status === "LIBUR") libur++;
       } else if (getHolidayLabel(cell.dateStr, cell.dayOfWeek, shiftName, offDays)) {
         libur++;
       }

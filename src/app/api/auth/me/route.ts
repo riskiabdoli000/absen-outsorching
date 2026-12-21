@@ -15,6 +15,7 @@ export async function GET() {
       nik: true,
       name: true,
       gender: true,
+      avatarUrl: true,
       email: true,
       phone: true,
       role: true,

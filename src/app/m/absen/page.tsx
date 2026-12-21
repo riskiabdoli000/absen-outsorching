@@ -90,9 +90,9 @@ export default function MobileAbsenPage() {
   const [notes, setNotes] = useState("");
   const [isDinasLuar, setIsDinasLuar] = useState(false);
   const [workMode, setWorkMode] = useState<"WFO" | "WFH">("WFO");
-  const [attendanceTab, setAttendanceTab] = useState<"ATTENDANCE" | "LEAVE">(
-    "ATTENDANCE"
-  );
+  const [attendanceTab, setAttendanceTab] = useState<
+    "ATTENDANCE" | "LEAVE" | "LIBUR"
+  >("ATTENDANCE");
   const [leaveSubType, setLeaveSubType] = useState<"IZIN" | "SAKIT">("IZIN");
   const [selectedShiftId, setSelectedShiftId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -412,12 +412,16 @@ export default function MobileAbsenPage() {
   const site = info?.user.site;
   const activeAtt = info?.activeAttendance;
   const isLeave =
-    activeAtt && ["IZIN", "SAKIT", "CUTI"].includes(activeAtt.status);
+    activeAtt && ["IZIN", "SAKIT", "CUTI", "LIBUR"].includes(activeAtt.status);
   const isCheckOut = Boolean(activeAtt?.checkInTime && !activeAtt?.checkOutTime);
   const isDoneToday = Boolean(activeAtt?.checkInTime && activeAtt?.checkOutTime);
   const isHolidayBlocked = Boolean(
     info?.isHolidayToday && !isCheckOut && !isLeave && !isDoneToday
   );
+
+  const isSecurityUser = (info?.user.position?.name ?? "")
+    .toLowerCase()
+    .includes("security");
 
   const distance =
     coords && site
@@ -433,29 +437,32 @@ export default function MobileAbsenPage() {
     distance !== null && site ? distance <= site.radiusMeters : false;
   const allowOutside = info?.user.position?.allowOutsideRadius ?? false;
   const isLeaveMode = !isCheckOut && attendanceTab === "LEAVE";
+  const isLiburMode = !isCheckOut && isSecurityUser && attendanceTab === "LIBUR";
+  const isNoSelfieMode = isLeaveMode || isLiburMode;
   const canChooseWfh = Boolean(
-    !isLeaveMode && (info?.isWfhAllowedToday || (isCheckOut && activeAtt?.isWfh))
+    !isNoSelfieMode &&
+      (info?.isWfhAllowedToday || (isCheckOut && activeAtt?.isWfh))
   );
   const wfhMode = canChooseWfh && workMode === "WFH";
   const radiusBlocked =
-    !isLeaveMode &&
+    !isNoSelfieMode &&
     distance !== null &&
     !isInsideRadius &&
     !allowOutside &&
     !wfhMode;
   const dinasMode =
-    !isLeaveMode &&
+    !isNoSelfieMode &&
     allowOutside &&
     (isDinasLuar || (distance !== null && !isInsideRadius));
   const trimmedNotesLength = notes.trim().length;
   const leaveNotesInvalid = isLeaveMode && trimmedNotesLength < 20;
   const notesMissing = dinasMode && trimmedNotesLength === 0;
 
-  function handleTabSwitch(tab: "ATTENDANCE" | "LEAVE") {
+  function handleTabSwitch(tab: "ATTENDANCE" | "LEAVE" | "LIBUR") {
     if (tab === attendanceTab) return;
     setAttendanceTab(tab);
     setSubmitResult(null);
-    if (tab === "LEAVE") {
+    if (tab === "LEAVE" || tab === "LIBUR") {
       stopCamera();
     } else {
       startCamera();
@@ -466,7 +473,7 @@ export default function MobileAbsenPage() {
     if (!coords) return;
     if (isLeaveMode) {
       if (trimmedNotesLength < 20) return;
-    } else if (!photoDataUrl || notesMissing) {
+    } else if (!isLiburMode && (!photoDataUrl || notesMissing)) {
       return;
     }
 
@@ -475,27 +482,35 @@ export default function MobileAbsenPage() {
 
     try {
       const device = await getClientDevicePayload();
-      const payload = isLeaveMode
+      const payload = isLiburMode
         ? {
-            type: "LEAVE",
-            leaveStatus: leaveSubType,
+            type: "LIBUR",
             latitude: coords.lat,
             longitude: coords.lng,
             notes,
-            shiftId: selectedShiftId,
             device,
           }
-        : {
-            type: isCheckOut ? "CHECK_OUT" : "CHECK_IN",
-            latitude: coords.lat,
-            longitude: coords.lng,
-            photoDataUrl,
-            notes,
-            isDinasLuar: dinasMode,
-            isWfh: wfhMode,
-            shiftId: !isCheckOut ? selectedShiftId : undefined,
-            device,
-          };
+        : isLeaveMode
+          ? {
+              type: "LEAVE",
+              leaveStatus: leaveSubType,
+              latitude: coords.lat,
+              longitude: coords.lng,
+              notes,
+              shiftId: selectedShiftId,
+              device,
+            }
+          : {
+              type: isCheckOut ? "CHECK_OUT" : "CHECK_IN",
+              latitude: coords.lat,
+              longitude: coords.lng,
+              photoDataUrl,
+              notes,
+              isDinasLuar: dinasMode,
+              isWfh: wfhMode,
+              shiftId: !isCheckOut ? selectedShiftId : undefined,
+              device,
+            };
 
       const res = await fetch("/api/employee/attendance", {
         method: "POST",
@@ -560,8 +575,23 @@ export default function MobileAbsenPage() {
       </div>
 
       {isLeave ? (
-        <div className="bg-sky-50 border border-sky-200 rounded-2xl p-5 text-center text-sm text-sky-900 font-medium">
-          Anda tercatat sedang <strong>{activeAtt?.status}</strong> hari ini.
+        <div
+          className={`border rounded-2xl p-5 text-center text-sm font-medium ${
+            activeAtt?.status === "LIBUR"
+              ? "bg-rose-50 border-rose-200 text-rose-900"
+              : "bg-sky-50 border-sky-200 text-sky-900"
+          }`}
+        >
+          {activeAtt?.status === "LIBUR" ? (
+            <>
+              Anda tercatat sedang <strong>LIBUR</strong> hari ini. Selamat
+              beristirahat!
+            </>
+          ) : (
+            <>
+              Anda tercatat sedang <strong>{activeAtt?.status}</strong> hari ini.
+            </>
+          )}
         </div>
       ) : isDoneToday ? (
         <div className="bg-[#e6f7fa] border border-[#bfeaf2] rounded-2xl p-5 text-center space-y-2">
@@ -643,33 +673,75 @@ export default function MobileAbsenPage() {
         </div>
       ) : (
         <>
-          {/* Tab Pemilih Hadir Kerja vs Izin / Sakit (Saat Belum Check-In) */}
+          {/* Tab Pemilih Hadir Kerja vs Izin / Sakit (+ Libur khusus Security) */}
           {!isCheckOut && (
-            <div className="glass-card rounded-3xl p-1.5 grid grid-cols-2 gap-1.5">
+            <div
+              className={`glass-card rounded-3xl p-1.5 grid gap-1.5 ${
+                isSecurityUser ? "grid-cols-3" : "grid-cols-2"
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => handleTabSwitch("ATTENDANCE")}
-                className={`py-2.5 px-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
+                className={`py-2.5 px-2.5 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
                   attendanceTab === "ATTENDANCE"
                     ? "bg-[#007c92] text-white shadow-sm shadow-[#007c92]/25"
                     : "text-[#567079] hover:text-[#0f2a33] hover:bg-white/60"
                 }`}
               >
-                <Camera className="w-3.5 h-3.5" />
-                Hadir Kerja
+                <Camera className="w-3.5 h-3.5 shrink-0" />
+                {isSecurityUser ? "Hadir" : "Hadir Kerja"}
               </button>
               <button
                 type="button"
                 onClick={() => handleTabSwitch("LEAVE")}
-                className={`py-2.5 px-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
+                className={`py-2.5 px-2.5 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
                   attendanceTab === "LEAVE"
                     ? "bg-[#007c92] text-white shadow-sm shadow-[#007c92]/25"
                     : "text-[#567079] hover:text-[#0f2a33] hover:bg-white/60"
                 }`}
               >
-                <FileText className="w-3.5 h-3.5" />
+                <FileText className="w-3.5 h-3.5 shrink-0" />
                 Izin / Sakit
               </button>
+              {isSecurityUser && (
+                <button
+                  type="button"
+                  onClick={() => handleTabSwitch("LIBUR")}
+                  className={`py-2.5 px-2.5 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
+                    attendanceTab === "LIBUR"
+                      ? "bg-rose-600 text-white shadow-sm shadow-rose-600/25"
+                      : "text-[#567079] hover:text-rose-700 hover:bg-white/60"
+                  }`}
+                >
+                  <CalendarOff className="w-3.5 h-3.5 shrink-0" />
+                  Libur
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Kartu Informasi Opsi Libur Rolling (Khusus Security) */}
+          {isLiburMode && (
+            <div className="glass-card rounded-3xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#0f2a33] flex items-center gap-1.5">
+                  <CalendarOff className="w-4 h-4 text-rose-500" />
+                  Jadwal Libur Rolling (Security)
+                </span>
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                  Tanpa Selfie &amp; Pulang
+                </span>
+              </div>
+              <div className="rounded-2xl bg-rose-50/75 border border-rose-200/80 p-3 flex items-start gap-2 text-[11px] text-rose-900 leading-relaxed">
+                <Info className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <p>
+                  Khusus personel <strong>Security</strong> yang bertugas
+                  bergantian (rolling). Gunakan opsi ini jika hari ini adalah
+                  jadwal libur Anda agar tercatat sebagai <strong>LIBUR</strong>{" "}
+                  (bukan Alpha) tanpa foto selfie.
+                </p>
+              </div>
             </div>
           )}
 
@@ -829,8 +901,8 @@ export default function MobileAbsenPage() {
             </div>
           )}
 
-          {/* Pilihan Shift Khusus Security (Rolling Shift saat Check-In) */}
-          {!isCheckOut && availableShifts.length > 0 && (
+          {/* Pilihan Shift Khusus Security (Rolling Shift saat Check-In / Izin) */}
+          {!isCheckOut && !isLiburMode && availableShifts.length > 0 && (
             <div className="glass-card rounded-3xl p-4 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#0f2a33]">
@@ -920,7 +992,7 @@ export default function MobileAbsenPage() {
                     (maks. {site?.radiusMeters ?? 150} m)
                   </span>
                 </div>
-                {isLeaveMode ? (
+                {isNoSelfieMode ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]">
                     <MapPin className="w-3.5 h-3.5" />
                     Lokasi Tercatat (Bebas Radius)
@@ -964,7 +1036,7 @@ export default function MobileAbsenPage() {
               </div>
             )}
 
-            {allowOutside && !isLeaveMode && (
+            {allowOutside && !isNoSelfieMode && (
               <div className="pt-1">
                 <label className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50/80 border border-amber-200/80 px-3.5 py-2.5 cursor-pointer">
                   <div className="text-[11px] text-amber-900">
@@ -995,8 +1067,8 @@ export default function MobileAbsenPage() {
             )}
           </div>
 
-          {/* Kartu Kamera Selfie (Tidak wajib saat mode Izin / Sakit) */}
-          {!isLeaveMode && (
+          {/* Kartu Kamera Selfie (Tidak wajib saat mode Izin / Sakit / Libur) */}
+          {!isNoSelfieMode && (
             <div className="glass-card rounded-3xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#0f2a33] flex items-center gap-1.5">
@@ -1071,11 +1143,13 @@ export default function MobileAbsenPage() {
           <div className="glass-card rounded-3xl p-4 space-y-2">
             <div className="flex items-center justify-between">
               <label className="block text-xs font-bold text-[#0f2a33]">
-                {isLeaveMode
-                  ? `Keterangan ${leaveSubType === "SAKIT" ? "Sakit" : "Izin"} (Wajib Jelas)`
-                  : dinasMode
-                    ? "Keterangan Dinas Luar"
-                    : "Catatan (Opsional)"}
+                {isLiburMode
+                  ? "Keterangan Libur (Opsional)"
+                  : isLeaveMode
+                    ? `Keterangan ${leaveSubType === "SAKIT" ? "Sakit" : "Izin"} (Wajib Jelas)`
+                    : dinasMode
+                      ? "Keterangan Dinas Luar"
+                      : "Catatan (Opsional)"}
               </label>
               {isLeaveMode ? (
                 <span
@@ -1100,15 +1174,17 @@ export default function MobileAbsenPage() {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder={
-                isLeaveMode
-                  ? leaveSubType === "SAKIT"
-                    ? "Contoh: Tidak dapat masuk kerja hari ini karena sedang demam tinggi dan harus beristirahat di rumah..."
-                    : "Contoh: Izin tidak dapat masuk kerja hari ini karena ada urusan keluarga mendadak yang harus diselesaikan..."
-                  : dinasMode
-                    ? "Contoh: Mengantar sampel / dinas luar kota / antar pimpinan..."
-                    : wfhMode
-                      ? "Contoh: WFH hari Jumat — rekap berkas / pelayanan daring..."
-                      : "Contoh: Dinas pagi di lobby utama / serah terima shift..."
+                isLiburMode
+                  ? "Contoh: Jadwal libur rolling mingguan / lepas piket shift malam..."
+                  : isLeaveMode
+                    ? leaveSubType === "SAKIT"
+                      ? "Contoh: Tidak dapat masuk kerja hari ini karena sedang demam tinggi dan harus beristirahat di rumah..."
+                      : "Contoh: Izin tidak dapat masuk kerja hari ini karena ada urusan keluarga mendadak yang harus diselesaikan..."
+                    : dinasMode
+                      ? "Contoh: Mengantar sampel / dinas luar kota / antar pimpinan..."
+                      : wfhMode
+                        ? "Contoh: WFH hari Jumat — rekap berkas / pelayanan daring..."
+                        : "Contoh: Dinas pagi di lobby utama / serah terima shift..."
               }
               className={`w-full rounded-2xl border bg-white/60 p-3 text-xs text-[#0f2a33] focus:outline-none focus:ring-2 focus:bg-white ${
                 notesMissing || leaveNotesInvalid
@@ -1142,27 +1218,35 @@ export default function MobileAbsenPage() {
             disabled={
               submitting ||
               !coords ||
-              (isLeaveMode
-                ? leaveNotesInvalid
-                : !photoDataUrl || radiusBlocked || notesMissing)
+              (isLiburMode
+                ? false
+                : isLeaveMode
+                  ? leaveNotesInvalid
+                  : !photoDataUrl || radiusBlocked || notesMissing)
             }
             onClick={handleSubmit}
             className={`w-full py-4 rounded-full text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition disabled:opacity-50 ${
-              isCheckOut
-                ? "bg-amber-600 hover:bg-amber-700 shadow-amber-600/25"
-                : "bg-gradient-to-r from-[#006b7f] via-[#009cb3] to-[#1abbd0] hover:from-[#005868] hover:to-[#008fa6] shadow-[#007c92]/25"
+              isLiburMode
+                ? "bg-rose-600 hover:bg-rose-700 shadow-rose-600/25"
+                : isCheckOut
+                  ? "bg-amber-600 hover:bg-amber-700 shadow-amber-600/25"
+                  : "bg-gradient-to-r from-[#006b7f] via-[#009cb3] to-[#1abbd0] hover:from-[#005868] hover:to-[#008fa6] shadow-[#007c92]/25"
             }`}
           >
             <Send className="w-4 h-4" />
             {submitting
-              ? isLeaveMode
-                ? "Mengirim Pengajuan..."
-                : "Mengirim Absensi..."
-              : isLeaveMode
-                ? `Kirim Keterangan ${leaveSubType === "SAKIT" ? "Sakit" : "Izin"}`
-                : isCheckOut
-                  ? "Kirim Absen Pulang"
-                  : "Kirim Absen Masuk"}
+              ? isLiburMode
+                ? "Menyimpan Status Libur..."
+                : isLeaveMode
+                  ? "Mengirim Pengajuan..."
+                  : "Mengirim Absensi..."
+              : isLiburMode
+                ? "Kirim Status Libur"
+                : isLeaveMode
+                  ? `Kirim Keterangan ${leaveSubType === "SAKIT" ? "Sakit" : "Izin"}`
+                  : isCheckOut
+                    ? "Kirim Absen Pulang"
+                    : "Kirim Absen Masuk"}
           </button>
         </>
       )}

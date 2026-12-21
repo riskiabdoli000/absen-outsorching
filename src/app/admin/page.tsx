@@ -39,6 +39,7 @@ interface OverviewData {
     nik: string;
     name: string;
     gender: "LAKI_LAKI" | "PEREMPUAN" | null;
+    avatarUrl?: string | null;
     position: string;
     shiftName: string;
     shiftStartTime: string | null;
@@ -70,6 +71,7 @@ interface OverviewData {
       name: string;
       nik: string;
       gender?: "LAKI_LAKI" | "PEREMPUAN" | null;
+      avatarUrl?: string | null;
       position: { name: string } | null;
     };
     shift: { name: string } | null;
@@ -437,7 +439,11 @@ export default function AdminDashboardPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {fastestCheckIns.map((emp, idx) => {
               const style = RANK_STYLES[emp.rank] ?? RANK_STYLES[3];
-              const avatarSrc = getAvatarImage(emp.position, emp.gender);
+              const avatarSrc = getAvatarImage(
+                emp.position,
+                emp.gender,
+                emp.avatarUrl
+              );
 
               return (
                 <div
@@ -688,7 +694,8 @@ export default function AdminDashboardPage() {
               {recentAttendances.map((att) => {
                 const avatarSrc = getAvatarImage(
                   att.user.position?.name,
-                  att.user.gender
+                  att.user.gender,
+                  att.user.avatarUrl
                 );
 
                 return (

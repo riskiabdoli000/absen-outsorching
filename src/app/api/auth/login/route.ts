@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import {
+  SESSION_COOKIE_NAME,
+  shouldUseSecureCookie,
+  signSessionToken,
+} from "@/lib/auth";
 import {
   DEVICE_COOKIE_NAME,
   evaluateAndBindEmployeeDevice,
@@ -87,12 +91,14 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    const useSecureCookie = shouldUseSecureCookie(request);
+
     response.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 7, // 7 hari
-      secure: process.env.NODE_ENV === "production",
+      secure: useSecureCookie,
     });
 
     if (deviceInfo.deviceId) {
@@ -101,7 +107,7 @@ export async function POST(request: NextRequest) {
         sameSite: "lax",
         path: "/",
         maxAge: 60 * 60 * 24 * 365, // 1 tahun
-        secure: process.env.NODE_ENV === "production",
+        secure: useSecureCookie,
       });
     }
 

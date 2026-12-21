@@ -51,6 +51,7 @@ export async function GET(request: Request) {
           nik: true,
           name: true,
           gender: true,
+          avatarUrl: true,
           position: { select: { name: true } },
           site: { select: { name: true } },
         },

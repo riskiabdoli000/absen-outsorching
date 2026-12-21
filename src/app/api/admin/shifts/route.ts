@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/admin-guard";
 import { prisma } from "@/lib/prisma";
+import { isValidTimeHHMM } from "@/lib/time";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -32,6 +33,20 @@ export async function POST(request: Request) {
     if (!name || !startTime || !endTime) {
       return NextResponse.json(
         { error: "Nama shift, jam masuk, dan jam pulang wajib diisi." },
+        { status: 400 }
+      );
+    }
+
+    if (!isValidTimeHHMM(startTime) || !isValidTimeHHMM(endTime)) {
+      return NextResponse.json(
+        { error: "Format jam masuk dan jam pulang harus HH:mm (contoh 07:30)." },
+        { status: 400 }
+      );
+    }
+
+    if (!Number.isFinite(lateToleranceMinutes) || lateToleranceMinutes < 0) {
+      return NextResponse.json(
+        { error: "Toleransi keterlambatan harus berupa angka >= 0." },
         { status: 400 }
       );
     }

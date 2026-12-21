@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-guard";
-import { getWibDateString } from "@/lib/time";
+import { getWibDateString, isValidMonthString } from "@/lib/time";
 import { getMonthlyReportData } from "@/lib/monthly-report";
 
 export async function GET(request: Request) {
@@ -13,9 +13,9 @@ export async function GET(request: Request) {
   const siteId = searchParams.get("siteId");
   const positionId = searchParams.get("positionId");
 
-  if (!/^\d{4}-\d{2}$/.test(monthParam)) {
+  if (!isValidMonthString(monthParam)) {
     return NextResponse.json(
-      { error: "Format bulan harus YYYY-MM." },
+      { error: "Format bulan harus YYYY-MM (01-12)." },
       { status: 400 }
     );
   }

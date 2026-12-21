@@ -20,6 +20,7 @@ interface ReportRow {
   nik: string;
   name: string;
   gender?: "LAKI_LAKI" | "PEREMPUAN" | null;
+  avatarUrl?: string | null;
   companyName: string;
   position: string;
   site: string;
@@ -30,6 +31,7 @@ interface ReportRow {
   izin: number;
   sakit: number;
   cuti: number;
+  libur: number;
   alpha: number;
   totalWorkMinutes: number;
 }
@@ -116,6 +118,7 @@ export default function AdminLaporanPage() {
       acc.izin += r.izin;
       acc.sakit += r.sakit;
       acc.cuti += r.cuti;
+      acc.libur += r.libur;
       acc.alpha += r.alpha;
       acc.totalWorkMinutes += r.totalWorkMinutes;
       return acc;
@@ -127,6 +130,7 @@ export default function AdminLaporanPage() {
       izin: 0,
       sakit: 0,
       cuti: 0,
+      libur: 0,
       alpha: 0,
       totalWorkMinutes: 0,
     }
@@ -423,6 +427,7 @@ export default function AdminLaporanPage() {
                 <th className="text-center px-3 py-3.5 font-bold">Izin</th>
                 <th className="text-center px-3 py-3.5 font-bold">Sakit</th>
                 <th className="text-center px-3 py-3.5 font-bold">Cuti</th>
+                <th className="text-center px-3 py-3.5 font-bold">Libur</th>
                 <th className="text-center px-3 py-3.5 font-bold">Alpha</th>
                 <th className="text-right px-5 py-3.5 font-bold">Jam Kerja</th>
               </tr>
@@ -430,19 +435,23 @@ export default function AdminLaporanPage() {
             <tbody className="divide-y divide-[#eef6f8]">
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="p-10 text-center text-[#567079]">
+                  <td colSpan={11} className="p-10 text-center text-[#567079]">
                     Menghitung rekap bulanan...
                   </td>
                 </tr>
               ) : filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="p-10 text-center text-[#567079]">
+                  <td colSpan={11} className="p-10 text-center text-[#567079]">
                     Tidak ada data karyawan untuk periode ini.
                   </td>
                 </tr>
               ) : (
                 filteredRows.map((r) => {
-                  const avatarSrc = getAvatarImage(r.position, r.gender);
+                  const avatarSrc = getAvatarImage(
+                    r.position,
+                    r.gender,
+                    r.avatarUrl
+                  );
                   const isSecurity = r.position
                     .toLowerCase()
                     .includes("security");
@@ -501,6 +510,9 @@ export default function AdminLaporanPage() {
                       <td className="px-3 py-3.5 text-center text-indigo-700 font-bold tabular-nums">
                         {r.cuti}
                       </td>
+                      <td className="px-3 py-3.5 text-center text-rose-700 font-bold tabular-nums">
+                        {r.libur}
+                      </td>
                       <td className="px-3 py-3.5 text-center text-[#567079] font-semibold tabular-nums">
                         {r.alpha}
                       </td>
@@ -536,6 +548,9 @@ export default function AdminLaporanPage() {
                   </td>
                   <td className="px-3 py-3.5 text-center text-indigo-700 tabular-nums">
                     {totals.cuti}
+                  </td>
+                  <td className="px-3 py-3.5 text-center text-rose-700 tabular-nums">
+                    {totals.libur}
                   </td>
                   <td className="px-3 py-3.5 text-center text-[#567079] tabular-nums">
                     {totals.alpha}

@@ -8,6 +8,7 @@ import {
   BellRing,
   Briefcase,
   Building2,
+  Camera,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -22,12 +23,14 @@ import {
 } from "lucide-react";
 import { getAvatarImage } from "@/lib/avatar";
 import { formatWfhDaysLabel, parseWfhDays } from "@/lib/wfh";
+import AvatarPickerModal from "@/components/AvatarPickerModal";
 import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
 interface UserProfile {
   nik: string;
   name: string;
   gender: "LAKI_LAKI" | "PEREMPUAN" | null;
+  avatarUrl?: string | null;
   email: string | null;
   companyName: string | null;
   hasBoundDevice?: boolean;
@@ -112,6 +115,8 @@ export default function MobileProfilePage() {
     null
   );
   const [savingPw, setSavingPw] = useState(false);
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [avatarToast, setAvatarToast] = useState<string | null>(null);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -307,7 +312,12 @@ export default function MobileProfilePage() {
     );
   }
 
-  const avatarSrc = getAvatarImage(user?.position?.name, user?.gender);
+  const defaultAvatarSrc = getAvatarImage(user?.position?.name, user?.gender);
+  const avatarSrc = getAvatarImage(
+    user?.position?.name,
+    user?.gender,
+    user?.avatarUrl
+  );
 
   const identityItems = [
     {
@@ -352,13 +362,23 @@ export default function MobileProfilePage() {
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent pointer-events-none" />
 
         <div className="relative z-10 flex items-center gap-4">
-          <div className="w-16 h-16 rounded-full bg-white border-2 border-white/50 shadow-lg overflow-hidden shrink-0">
-            <img
-              src={avatarSrc}
-              alt={user?.position?.name || "Avatar"}
-              className="w-full h-full object-cover object-top"
-            />
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowAvatarModal(true)}
+            title="Ganti Avatar Profil"
+            className="relative w-16 h-16 shrink-0 group focus:outline-none"
+          >
+            <div className="w-16 h-16 rounded-full bg-white border-2 border-white/50 shadow-lg overflow-hidden">
+              <img
+                src={avatarSrc}
+                alt={user?.position?.name || "Avatar"}
+                className="w-full h-full object-cover object-top"
+              />
+            </div>
+            <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#0a5e70] group-hover:bg-[#005868] text-white border-2 border-white flex items-center justify-center shadow-md transition">
+              <Camera className="w-3 h-3" />
+            </span>
+          </button>
 
           <div className="min-w-0 flex-1">
             <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-white/15 backdrop-blur-xs px-2.5 py-0.5 rounded-full text-cyan-50">
@@ -368,12 +388,35 @@ export default function MobileProfilePage() {
             <h1 className="text-base font-extrabold leading-snug mt-1 truncate">
               {user?.name}
             </h1>
-            <p className="text-xs text-cyan-50/85 font-mono mt-0.5">
-              NIK: {user?.nik}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+              <p className="text-xs text-cyan-50/85 font-mono">
+                NIK: {user?.nik}
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowAvatarModal(true)}
+                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-white border border-white/30 transition"
+              >
+                <Camera className="w-2.5 h-2.5" />
+                Ganti Avatar
+              </button>
+            </div>
           </div>
         </div>
       </div>
+
+      {avatarToast && (
+        <div className="rounded-2xl bg-[#e6f7fa] border border-[#bfeaf2] px-4 py-2.5 text-xs font-bold text-[#006b7f] flex items-center justify-between gap-2">
+          <span>{avatarToast}</span>
+          <button
+            type="button"
+            onClick={() => setAvatarToast(null)}
+            className="text-[11px] underline shrink-0"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
 
       {/* Identitas Karyawan */}
       <div className="glass-card rounded-3xl p-4 space-y-3">
@@ -721,6 +764,21 @@ export default function MobileProfilePage() {
         <LogOut className="w-4 h-4" />
         Keluar dari Akun
       </button>
+
+      <AvatarPickerModal
+        open={showAvatarModal}
+        currentAvatarUrl={user?.avatarUrl ?? null}
+        defaultAvatarUrl={defaultAvatarSrc}
+        hasCustomAvatar={Boolean(user?.avatarUrl)}
+        positionName={user?.position?.name || "Jabatan"}
+        onClose={() => setShowAvatarModal(false)}
+        onSaved={(newUrl, message) => {
+          setUser((prev) => (prev ? { ...prev, avatarUrl: newUrl } : prev));
+          setShowAvatarModal(false);
+          setAvatarToast(message);
+          router.refresh();
+        }}
+      />
 
       <LogoutConfirmModal
         open={showLogoutModal}
