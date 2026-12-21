@@ -1,37 +1,111 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
   Award,
+  BarChart3,
   CheckCircle2,
   Clock,
   FileClock,
+  Filter,
   MapPin,
+  PieChart,
   RefreshCw,
+  RotateCcw,
   Search,
   Sparkles,
   Trophy,
   Users,
   UserX,
 } from "lucide-react";
-import { formatDateId, formatTimeWib } from "@/lib/time";
+import { formatDateId, formatTimeWib, getWibDateString } from "@/lib/time";
 import { getAvatarImage } from "@/lib/avatar";
+import AdminCalendarPicker from "@/components/AdminCalendarPicker";
+
+const MONTH_OPTIONS = [
+  { value: "all", label: "Semua Bulan" },
+  { value: "01", label: "Januari" },
+  { value: "02", label: "Februari" },
+  { value: "03", label: "Maret" },
+  { value: "04", label: "April" },
+  { value: "05", label: "Mei" },
+  { value: "06", label: "Juni" },
+  { value: "07", label: "Juli" },
+  { value: "08", label: "Agustus" },
+  { value: "09", label: "September" },
+  { value: "10", label: "Oktober" },
+  { value: "11", label: "November" },
+  { value: "12", label: "Desember" },
+];
+
+interface ChartBarItem {
+  key: string;
+  label: string;
+  subLabel: string;
+  tooltipTitle: string;
+  isHighlight: boolean;
+  hadir: number;
+  terlambat: number;
+  izin: number;
+  libur: number;
+  alpha: number;
+}
 
 interface OverviewData {
   todayDate: string;
+  positions?: Array<{ id: number; name: string }>;
   stats: {
     totalEmployees: number;
     hadir: number;
     terlambat: number;
     izin: number;
+    libur?: number;
+    alpha?: number;
     belumAbsen: number;
     pendingLeaves: number;
     deviceMismatchCount?: number;
   };
+  chartData?: {
+    mode: "DAILY_7" | "WEEKLY_MONTH" | "MONTHLY_YEAR";
+    filters: {
+      year: string;
+      month: string;
+      day: string;
+      positionId: string;
+    };
+    periodLabel: string;
+    positionLabel: string;
+    barTitle: string;
+    barSubtitle: string;
+    pieTitle: string;
+    pieSubtitle: string;
+    isSingleDay: boolean;
+    totalEmployeesScoped: number;
+    attendanceRateScoped: number;
+    bars: ChartBarItem[];
+    pie: {
+      hadir: number;
+      terlambat: number;
+      izin: number;
+      libur: number;
+      alpha: number;
+      belumAbsen: number;
+    };
+  };
+  weeklyTrend?: Array<{
+    dateStr: string;
+    dayLabel: string;
+    shortDate: string;
+    hadir: number;
+    terlambat: number;
+    izin: number;
+    libur: number;
+    alpha: number;
+  }>;
   fastestCheckIns: Array<{
     rank: number;
     id: number;
@@ -126,25 +200,50 @@ const RANK_STYLES: Record<
 };
 
 export default function AdminDashboardPage() {
+  const todayDefault = useMemo(() => getWibDateString(new Date()), []);
+  const [defYear, defMonth, defDay] = todayDefault.split("-");
+
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [chartRefreshing, setChartRefreshing] = useState(false);
   const [absentQuery, setAbsentQuery] = useState("");
+  const [activeBarIdx, setActiveBarIdx] = useState<number | null>(null);
+  const [activePieKey, setActivePieKey] = useState<string | null>(null);
 
-  const fetchOverview = useCallback(async (isManual = false) => {
-    if (isManual) setRefreshing(true);
-    try {
-      const res = await fetch("/api/admin/overview", { cache: "no-store" });
-      const json = await res.json();
-      if (!json.error) setData(json);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const [chartYear, setChartYear] = useState(defYear);
+  const [chartMonth, setChartMonth] = useState(defMonth);
+  const [chartDay, setChartDay] = useState(defDay);
+  const [chartPositionId, setChartPositionId] = useState("all");
+
+  const fetchOverview = useCallback(
+    async (isManual = false, isChartFilter = false) => {
+      if (isManual) setRefreshing(true);
+      if (isChartFilter) setChartRefreshing(true);
+      try {
+        const qs = new URLSearchParams({
+          chartYear,
+          chartMonth,
+          chartDay: chartMonth === "all" ? "all" : chartDay,
+          chartPositionId,
+        });
+        const res = await fetch(`/api/admin/overview?${qs.toString()}`, {
+          cache: "no-store",
+        });
+        const json = await res.json();
+        if (!json.error) setData(json);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+        setChartRefreshing(false);
+      }
+    },
+    [chartYear, chartMonth, chartDay, chartPositionId]
+  );
 
   useEffect(() => {
-    fetchOverview(false);
+    fetchOverview(false, data !== null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchOverview]);
 
   if (loading) {
@@ -181,6 +280,9 @@ export default function AdminDashboardPage() {
 
   const {
     stats,
+    positions: positionOptions = [],
+    chartData,
+    weeklyTrend = [],
     fastestCheckIns = [],
     positionBreakdown,
     recentAttendances,
@@ -192,6 +294,180 @@ export default function AdminDashboardPage() {
     stats.totalEmployees > 0
       ? Math.round((totalCheckedIn / stats.totalEmployees) * 100)
       : 0;
+
+  // Opsi Tahun & Tanggal untuk filter grafik
+  const baseYearNum = Number(defYear);
+  const yearOptions = Array.from(
+    new Set([baseYearNum - 1, baseYearNum, baseYearNum + 1, Number(chartYear)])
+  ).sort((a, b) => a - b);
+
+  function handleYearSelect(nextYear: string) {
+    setChartYear(nextYear);
+    setActiveBarIdx(null);
+    if (chartMonth !== "all" && chartDay !== "all") {
+      const maxD = new Date(
+        Date.UTC(Number(nextYear), Number(chartMonth), 0)
+      ).getUTCDate();
+      if (Number(chartDay) > maxD) {
+        setChartDay(String(maxD).padStart(2, "0"));
+      }
+    }
+  }
+
+  function handleMonthSelect(nextMonth: string) {
+    setChartMonth(nextMonth);
+    setActiveBarIdx(null);
+    if (nextMonth === "all") {
+      setChartDay("all");
+    } else if (chartDay !== "all") {
+      const maxD = new Date(
+        Date.UTC(Number(chartYear), Number(nextMonth), 0)
+      ).getUTCDate();
+      if (Number(chartDay) > maxD) {
+        setChartDay(String(maxD).padStart(2, "0"));
+      }
+    }
+  }
+
+  function handleResetChartFilters() {
+    setChartYear(defYear);
+    setChartMonth(defMonth);
+    setChartDay(defDay);
+    setChartPositionId("all");
+    setActiveBarIdx(null);
+    setActivePieKey(null);
+  }
+
+  const isDefaultChartFilter =
+    chartYear === defYear &&
+    chartMonth === defMonth &&
+    chartDay === defDay &&
+    chartPositionId === "all";
+
+  // Sumber data Grafik Batang (memakai chartData jika ada, fallback ke weeklyTrend)
+  const barsSource: ChartBarItem[] =
+    chartData?.bars ??
+    weeklyTrend.map((d) => ({
+      key: d.dateStr,
+      label: d.dayLabel,
+      subLabel: d.shortDate,
+      tooltipTitle: `${d.dayLabel}, ${d.shortDate}`,
+      isHighlight: d.dateStr === data.todayDate,
+      hadir: d.hadir,
+      terlambat: d.terlambat,
+      izin: d.izin,
+      libur: d.libur,
+      alpha: d.alpha,
+    }));
+
+  const maxBarTotal = Math.max(
+    1,
+    ...barsSource.map(
+      (d) => d.hadir + d.terlambat + d.izin + d.libur + d.alpha
+    )
+  );
+  const highlightedIdx = barsSource.findIndex((b) => b.isHighlight);
+  const selectedBarIndex =
+    activeBarIdx !== null && barsSource[activeBarIdx]
+      ? activeBarIdx
+      : highlightedIdx !== -1
+        ? highlightedIdx
+        : barsSource.length > 0
+          ? barsSource.length - 1
+          : null;
+  const selectedBarDay =
+    selectedBarIndex !== null ? barsSource[selectedBarIndex] : null;
+  const avgDailyPresent =
+    barsSource.length > 0
+      ? (
+          barsSource.reduce((acc, d) => acc + d.hadir + d.terlambat, 0) /
+          barsSource.length
+        ).toFixed(1)
+      : "0";
+
+  // Sumber data Grafik Pie / Donut sesuai filter
+  const pieSource = chartData?.pie ?? {
+    hadir: stats.hadir,
+    terlambat: stats.terlambat,
+    izin: stats.izin,
+    libur: stats.libur ?? 0,
+    alpha: stats.alpha ?? 0,
+    belumAbsen: stats.belumAbsen,
+  };
+  const showBelumAbsenSlice = chartData ? chartData.isSingleDay : true;
+  const pieCenterRate = chartData?.attendanceRateScoped ?? attendanceRate;
+  const pieItems = [
+    {
+      key: "hadir",
+      label: "Hadir Tepat Waktu",
+      value: pieSource.hadir,
+      color: "#10b981",
+      dotClass: "bg-emerald-500",
+      badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    },
+    {
+      key: "terlambat",
+      label: "Terlambat",
+      value: pieSource.terlambat,
+      color: "#f59e0b",
+      dotClass: "bg-amber-500",
+      badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+    },
+    {
+      key: "izin",
+      label: "Izin / Sakit / Cuti",
+      value: pieSource.izin,
+      color: "#0ea5e9",
+      dotClass: "bg-sky-500",
+      badgeClass: "bg-sky-50 text-sky-700 border-sky-200",
+    },
+    {
+      key: "libur",
+      label: "Libur",
+      value: pieSource.libur,
+      color: "#fb7185",
+      dotClass: "bg-rose-400",
+      badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+    },
+    {
+      key: "alpha",
+      label: "Alpha",
+      value: pieSource.alpha,
+      color: "#64748b",
+      dotClass: "bg-slate-500",
+      badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+    },
+    ...(showBelumAbsenSlice
+      ? [
+          {
+            key: "belumAbsen",
+            label: "Belum Absen",
+            value: pieSource.belumAbsen,
+            color: "#cbd5e1",
+            dotClass: "bg-slate-300",
+            badgeClass: "bg-slate-50 text-slate-600 border-slate-200",
+          },
+        ]
+      : []),
+  ];
+  const pieTotal = pieItems.reduce((acc, item) => acc + item.value, 0);
+  const donutRadius = 64;
+  const donutCircumference = 2 * Math.PI * donutRadius;
+  let runningOffset = 0;
+  const donutSegments = pieItems.map((item) => {
+    const fraction = pieTotal > 0 ? item.value / pieTotal : 0;
+    const length = fraction * donutCircumference;
+    const seg = {
+      ...item,
+      pct: pieTotal > 0 ? Math.round(fraction * 100) : 0,
+      dashArray: `${length} ${donutCircumference}`,
+      dashOffset: -runningOffset,
+    };
+    runningOffset += length;
+    return seg;
+  });
+  const activePieItem =
+    donutSegments.find((s) => s.key === activePieKey) ?? null;
 
   const filteredAbsent = absentToday.filter((emp) => {
     const q = absentQuery.trim().toLowerCase();
@@ -385,6 +661,478 @@ export default function AdminDashboardPage() {
             </Link>
           );
         })}
+      </section>
+
+      {/* Filter Grafik Analitik (Tahun, Bulan, Tanggal, Jabatan) */}
+      <section className="space-y-4">
+        <div
+          style={{ animationDelay: "120ms" }}
+          className="animate-admin-up relative z-30 bg-white border border-[#d4ecf2] shadow-xs rounded-3xl p-4 lg:p-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4"
+        >
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2] flex items-center justify-center shrink-0">
+              <Filter className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold text-[#0f2a33]">
+                Filter Grafik Kehadiran
+              </h2>
+              <p className="text-[11px] text-[#567079]">
+                Atur tahun, bulan, tanggal, atau jabatan untuk analisis grafik
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-end gap-2.5 flex-1 lg:justify-end">
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-[#567079] mb-1">
+                Tahun
+              </label>
+              <select
+                value={chartYear}
+                onChange={(e) => handleYearSelect(e.target.value)}
+                className="w-full lg:w-28 rounded-xl border border-[#bfeaf2] bg-[#f4fafc] px-3 py-2 text-xs font-bold text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 focus:border-[#008fa6]"
+              >
+                {yearOptions.map((y) => (
+                  <option key={y} value={String(y)}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-[#567079] mb-1">
+                Bulan
+              </label>
+              <select
+                value={chartMonth}
+                onChange={(e) => handleMonthSelect(e.target.value)}
+                className="w-full lg:w-36 rounded-xl border border-[#bfeaf2] bg-[#f4fafc] px-3 py-2 text-xs font-bold text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 focus:border-[#008fa6]"
+              >
+                {MONTH_OPTIONS.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-[#567079] mb-1">
+                Tanggal
+              </label>
+              <AdminCalendarPicker
+                year={chartYear}
+                month={chartMonth}
+                day={chartDay}
+                todayStr={todayDefault}
+                onSelectDate={(nextY, nextM, nextD) => {
+                  setChartYear(nextY);
+                  setChartMonth(nextM);
+                  setChartDay(nextD);
+                  setActiveBarIdx(null);
+                }}
+                onSelectAllDaysInMonth={() => {
+                  if (chartMonth === "all") {
+                    setChartMonth(defMonth);
+                  }
+                  setChartDay("all");
+                  setActiveBarIdx(null);
+                }}
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-[#567079] mb-1">
+                Jabatan
+              </label>
+              <select
+                value={chartPositionId}
+                onChange={(e) => setChartPositionId(e.target.value)}
+                className="w-full lg:w-44 rounded-xl border border-[#bfeaf2] bg-[#f4fafc] px-3 py-2 text-xs font-bold text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 focus:border-[#008fa6]"
+              >
+                <option value="all">Semua Jabatan</option>
+                {positionOptions.map((pos) => (
+                  <option key={pos.id} value={String(pos.id)}>
+                    {pos.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {!isDefaultChartFilter && (
+              <button
+                type="button"
+                onClick={handleResetChartFilters}
+                className="col-span-2 sm:col-span-4 lg:col-span-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#e6f7fa] hover:bg-[#d5f2f7] text-[#006b7f] border border-[#bfeaf2] text-xs font-extrabold transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Hari Ini
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Grafik Analitik: Batang & Pie/Donut */}
+        <div
+          className={`grid grid-cols-1 xl:grid-cols-12 gap-5 transition-opacity ${
+            chartRefreshing ? "opacity-65" : "opacity-100"
+          }`}
+        >
+          {/* Grafik Batang */}
+          <div
+            style={{ animationDelay: "140ms" }}
+            className="animate-admin-up xl:col-span-7 bg-white border border-[#d4ecf2] shadow-xs rounded-3xl p-5 lg:p-6 flex flex-col justify-between gap-5"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2] flex items-center justify-center shrink-0">
+                  <BarChart3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold text-[#0f2a33]">
+                    {chartData?.barTitle || "Tren Kehadiran 7 Hari Terakhir"}
+                  </h2>
+                  <p className="text-xs text-[#567079]">
+                    {chartData?.barSubtitle ||
+                      "Rekap harian status Hadir, Terlambat, Izin/Cuti, Libur & Alpha (WIB)"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="text-right bg-[#f4fafc] border border-[#d4ecf2] rounded-2xl px-3.5 py-2 shrink-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#567079]">
+                  {chartData?.mode === "MONTHLY_YEAR"
+                    ? "Rata-Rata / Bulan"
+                    : chartData?.mode === "WEEKLY_MONTH"
+                      ? "Rata-Rata / Pekan"
+                      : "Rata-Rata Masuk"}
+                </p>
+                <p className="text-sm font-extrabold text-[#007c92] tabular-nums">
+                  {avgDailyPresent}{" "}
+                  <span className="text-[11px]">
+                    {chartData?.mode === "DAILY_7" ? "orang/hari" : "catatan"}
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            {/* Detail Bar Terpilih */}
+            {selectedBarDay && (
+              <div className="rounded-2xl bg-[#f4fafc] border border-[#d4ecf2] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-extrabold text-[#0f2a33]">
+                  {selectedBarDay.tooltipTitle}
+                  {selectedBarDay.key === data.todayDate && (
+                    <span className="ml-1.5 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#007c92] text-white">
+                      Hari Ini
+                    </span>
+                  )}
+                </span>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+                    Hadir: {selectedBarDay.hadir}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 tabular-nums">
+                    Telat: {selectedBarDay.terlambat}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 tabular-nums">
+                    Izin: {selectedBarDay.izin}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">
+                    Libur: {selectedBarDay.libur}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 tabular-nums">
+                    Alpha: {selectedBarDay.alpha}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Area Grafik Batang */}
+            <div className="relative pt-2">
+              <div className="relative h-52 flex items-end gap-1.5 sm:gap-2.5 pl-8">
+                <div className="absolute inset-0 left-8 flex flex-col justify-between pointer-events-none">
+                  {[maxBarTotal, Math.round(maxBarTotal / 2), 0].map(
+                    (tick, idx) => (
+                      <div
+                        key={`${tick}-${idx}`}
+                        className="relative flex items-center w-full border-t border-dashed border-[#dceff4]"
+                      >
+                        <span className="absolute -left-8 text-[10px] font-mono font-semibold text-[#567079] tabular-nums">
+                          {tick}
+                        </span>
+                      </div>
+                    )
+                  )}
+                </div>
+
+                {barsSource.map((bar, idx) => {
+                  const totalBar =
+                    bar.hadir +
+                    bar.terlambat +
+                    bar.izin +
+                    bar.libur +
+                    bar.alpha;
+                  const totalPresent = bar.hadir + bar.terlambat;
+                  const isSelected = selectedBarIndex === idx;
+                  const barHeightPct = Math.min(
+                    100,
+                    Math.round((totalBar / maxBarTotal) * 100)
+                  );
+
+                  const segPct = (val: number) =>
+                    totalBar > 0 ? (val / totalBar) * 100 : 0;
+
+                  return (
+                    <button
+                      key={bar.key}
+                      type="button"
+                      onMouseEnter={() => setActiveBarIdx(idx)}
+                      onFocus={() => setActiveBarIdx(idx)}
+                      onClick={() => setActiveBarIdx(idx)}
+                      className={`relative z-10 flex-1 min-w-0 h-full flex flex-col items-center justify-end group rounded-2xl px-0.5 pt-5 pb-1 transition-colors ${
+                        isSelected ? "bg-[#eef8fb]" : "hover:bg-[#f4fafc]"
+                      }`}
+                    >
+                      <span
+                        className={`text-[10px] font-extrabold tabular-nums mb-1 ${
+                          isSelected ? "text-[#007c92]" : "text-[#567079]"
+                        }`}
+                      >
+                        {totalPresent}
+                      </span>
+
+                      <div className="w-full max-w-[36px] flex-1 flex items-end justify-center">
+                        <div
+                          style={{
+                            height: `${totalBar > 0 ? Math.max(8, barHeightPct) : 3}%`,
+                          }}
+                          className={`w-full rounded-t-xl overflow-hidden flex flex-col-reverse transition-all duration-500 ${
+                            totalBar === 0
+                              ? "bg-slate-200"
+                              : isSelected
+                                ? "ring-2 ring-[#007c92]/35"
+                                : ""
+                          }`}
+                        >
+                          {bar.hadir > 0 && (
+                            <div
+                              style={{ height: `${segPct(bar.hadir)}%` }}
+                              className="w-full bg-emerald-500"
+                            />
+                          )}
+                          {bar.terlambat > 0 && (
+                            <div
+                              style={{ height: `${segPct(bar.terlambat)}%` }}
+                              className="w-full bg-amber-400"
+                            />
+                          )}
+                          {bar.izin > 0 && (
+                            <div
+                              style={{ height: `${segPct(bar.izin)}%` }}
+                              className="w-full bg-sky-400"
+                            />
+                          )}
+                          {bar.libur > 0 && (
+                            <div
+                              style={{ height: `${segPct(bar.libur)}%` }}
+                              className="w-full bg-rose-400"
+                            />
+                          )}
+                          {bar.alpha > 0 && (
+                            <div
+                              style={{ height: `${segPct(bar.alpha)}%` }}
+                              className="w-full bg-slate-500"
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-2 text-center leading-tight w-full">
+                        <p
+                          className={`text-[10px] sm:text-[11px] font-extrabold truncate ${
+                            bar.isHighlight || isSelected
+                              ? "text-[#007c92]"
+                              : "text-[#0f2a33]"
+                          }`}
+                        >
+                          {bar.label}
+                        </p>
+                        <p className="text-[9px] sm:text-[10px] font-mono text-[#567079] truncate">
+                          {bar.subLabel}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Legenda Grafik Batang */}
+            <div className="pt-2 border-t border-[#eef6f8] flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[#567079]">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
+                  Hadir
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-amber-400" />
+                  Terlambat
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-sky-400" />
+                  Izin/Cuti
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-rose-400" />
+                  Libur
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-slate-500" />
+                  Alpha
+                </span>
+              </div>
+              <span className="text-[10px] text-[#567079]">
+                Angka di atas batang = total masuk (Hadir + Telat)
+              </span>
+            </div>
+          </div>
+
+          {/* Grafik Pie / Donut */}
+          <div
+            style={{ animationDelay: "180ms" }}
+            className="animate-admin-up xl:col-span-5 bg-white border border-[#d4ecf2] shadow-xs rounded-3xl p-5 lg:p-6 flex flex-col justify-between gap-5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2] flex items-center justify-center shrink-0">
+                  <PieChart className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold text-[#0f2a33]">
+                    {chartData?.pieTitle || "Komposisi Status Hari Ini"}
+                  </h2>
+                  <p className="text-xs text-[#567079]">
+                    {chartData?.pieSubtitle ||
+                      `Proporsi seluruh ${stats.totalEmployees} personel aktif`}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row xl:flex-col 2xl:flex-row items-center gap-5">
+              {/* SVG Pie / Donut Chart */}
+              <div className="relative w-[176px] h-[176px] shrink-0 flex items-center justify-center">
+                <svg
+                  viewBox="0 0 180 180"
+                  className="w-full h-full -rotate-90"
+                  aria-label="Grafik Pie Status Kehadiran"
+                >
+                  <circle
+                    cx="90"
+                    cy="90"
+                    r={donutRadius}
+                    fill="none"
+                    stroke="#eef6f8"
+                    strokeWidth="26"
+                  />
+                  {pieTotal > 0 &&
+                    donutSegments.map((seg) => {
+                      if (seg.value <= 0) return null;
+                      const isFocused = activePieKey === seg.key;
+                      const isDimmed =
+                        activePieKey !== null && activePieKey !== seg.key;
+                      return (
+                        <circle
+                          key={seg.key}
+                          cx="90"
+                          cy="90"
+                          r={donutRadius}
+                          fill="none"
+                          stroke={seg.color}
+                          strokeWidth={isFocused ? 31 : 26}
+                          strokeDasharray={seg.dashArray}
+                          strokeDashoffset={seg.dashOffset}
+                          opacity={isDimmed ? 0.35 : 1}
+                          className="cursor-pointer transition-all duration-300"
+                          onMouseEnter={() => setActivePieKey(seg.key)}
+                          onMouseLeave={() => setActivePieKey(null)}
+                        />
+                      );
+                    })}
+                </svg>
+
+                {/* Center Readout */}
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-4">
+                  <span className="text-2xl font-extrabold text-[#0f2a33] tabular-nums leading-none">
+                    {activePieItem
+                      ? `${activePieItem.pct}%`
+                      : `${pieCenterRate}%`}
+                  </span>
+                  <span className="text-[10px] font-bold text-[#567079] mt-1 leading-tight max-w-[92px] truncate">
+                    {activePieItem ? activePieItem.label : "Tingkat Hadir"}
+                  </span>
+                  {activePieItem && (
+                    <span className="text-[10px] font-extrabold text-[#007c92] mt-0.5 tabular-nums">
+                      {activePieItem.value}{" "}
+                      {showBelumAbsenSlice ? "org" : "catatan"}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Rincian Legend Pie Chart */}
+              <div className="flex-1 w-full space-y-1.5">
+                {donutSegments.map((seg) => {
+                  const isFocused = activePieKey === seg.key;
+                  return (
+                    <div
+                      key={seg.key}
+                      onMouseEnter={() => setActivePieKey(seg.key)}
+                      onMouseLeave={() => setActivePieKey(null)}
+                      className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs transition cursor-pointer ${
+                        isFocused
+                          ? "bg-[#f4fafc] border-[#7dd3e1]"
+                          : "bg-white border-transparent hover:bg-[#f4fafc]"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full shrink-0 ${seg.dotClass}`}
+                        />
+                        <span className="font-semibold text-[#0f2a33] truncate">
+                          {seg.label}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                        <strong className="font-extrabold text-[#0f2a33]">
+                          {seg.value}
+                        </strong>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${seg.badgeClass}`}
+                        >
+                          {seg.pct}%
+                        </span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-[#eef6f8] flex items-center justify-between text-[11px] text-[#567079]">
+              <span>Arahkan kursor ke segmen untuk melihat detail</span>
+              <Link
+                href="/admin/laporan"
+                className="font-bold text-[#007c92] hover:underline inline-flex items-center gap-1"
+              >
+                Rekap Bulanan
+                <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* Spotlight Card: Top 3 Masuk Paling Cepat Hari Ini */}
