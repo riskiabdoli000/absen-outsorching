@@ -673,83 +673,100 @@ export default function AdminAbsensiPage() {
                         </p>
                       </td>
 
-                      {/* Direct Inline Photo Thumbnails */}
+                      {/* Direct Inline Photo Thumbnails / Info Tanpa Selfie */}
                       <td className="px-3 py-3">
-                        <div className="flex items-center justify-center gap-2.5">
-                          {/* Foto Masuk */}
-                          <div className="flex flex-col items-center gap-1">
-                            {r.checkInPhoto ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setLightboxPhoto({
-                                    src: r.checkInPhoto!,
-                                    title: `Foto Masuk • ${r.user.name}`,
-                                    subtitle: `${formatDateId(r.date)} • Pukul ${formatTimeWib(r.checkInTime)} WIB`,
-                                  })
-                                }
-                                title="Klik untuk memperbesar Foto Masuk"
-                                className="group relative w-14 h-[72px] rounded-xl overflow-hidden border-2 border-emerald-200/90 shadow-xs bg-white shrink-0"
-                              >
-                                <img
-                                  src={r.checkInPhoto}
-                                  alt={`Foto Masuk ${r.user.name}`}
-                                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                />
-                                <span className="absolute inset-0 bg-[#0b2830]/0 group-hover:bg-[#0b2830]/35 flex items-center justify-center transition-colors">
-                                  <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
-                                </span>
-                                <span className="absolute bottom-0 inset-x-0 bg-[#0b2830]/75 text-white text-[9px] font-bold py-0.5 text-center">
-                                  Masuk
-                                </span>
-                              </button>
-                            ) : (
-                              <div className="w-14 h-[72px] rounded-xl border border-dashed border-[#bfeaf2] bg-white/50 flex flex-col items-center justify-center text-[#567079]/60 gap-0.5">
-                                <Camera className="w-3.5 h-3.5" />
-                                <span className="text-[9px] font-semibold">
-                                  Masuk
-                                </span>
-                              </div>
-                            )}
+                        {(r.status === "IZIN" ||
+                          r.status === "SAKIT" ||
+                          r.status === "CUTI") &&
+                        !r.checkInPhoto ? (
+                          <div className="max-w-[175px] mx-auto rounded-xl border border-[#bfeaf2] bg-[#f4fafc] px-2.5 py-2 text-left space-y-1">
+                            <span className="inline-block text-[9px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-white text-[#006b7f] border border-[#bfeaf2]">
+                              Tanpa Selfie ({r.status})
+                            </span>
+                            <p
+                              title={r.notes || ""}
+                              className="text-[10px] text-[#567079] line-clamp-2 leading-snug"
+                            >
+                              {r.notes || "-"}
+                            </p>
                           </div>
+                        ) : (
+                          <div className="flex items-center justify-center gap-2.5">
+                            {/* Foto Masuk */}
+                            <div className="flex flex-col items-center gap-1">
+                              {r.checkInPhoto ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLightboxPhoto({
+                                      src: r.checkInPhoto!,
+                                      title: `Foto Masuk • ${r.user.name}`,
+                                      subtitle: `${formatDateId(r.date)} • Pukul ${formatTimeWib(r.checkInTime)} WIB`,
+                                    })
+                                  }
+                                  title="Klik untuk memperbesar Foto Masuk"
+                                  className="group relative w-14 h-[72px] rounded-xl overflow-hidden border-2 border-emerald-200/90 shadow-xs bg-white shrink-0"
+                                >
+                                  <img
+                                    src={r.checkInPhoto}
+                                    alt={`Foto Masuk ${r.user.name}`}
+                                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                  />
+                                  <span className="absolute inset-0 bg-[#0b2830]/0 group-hover:bg-[#0b2830]/35 flex items-center justify-center transition-colors">
+                                    <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                                  </span>
+                                  <span className="absolute bottom-0 inset-x-0 bg-[#0b2830]/75 text-white text-[9px] font-bold py-0.5 text-center">
+                                    Masuk
+                                  </span>
+                                </button>
+                              ) : (
+                                <div className="w-14 h-[72px] rounded-xl border border-dashed border-[#bfeaf2] bg-white/50 flex flex-col items-center justify-center text-[#567079]/60 gap-0.5">
+                                  <Camera className="w-3.5 h-3.5" />
+                                  <span className="text-[9px] font-semibold">
+                                    Masuk
+                                  </span>
+                                </div>
+                              )}
+                            </div>
 
-                          {/* Foto Pulang */}
-                          <div className="flex flex-col items-center gap-1">
-                            {r.checkOutPhoto ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setLightboxPhoto({
-                                    src: r.checkOutPhoto!,
-                                    title: `Foto Pulang • ${r.user.name}`,
-                                    subtitle: `${formatDateId(r.date)} • Pukul ${formatTimeWib(r.checkOutTime)} WIB`,
-                                  })
-                                }
-                                title="Klik untuk memperbesar Foto Pulang"
-                                className="group relative w-14 h-[72px] rounded-xl overflow-hidden border-2 border-[#7dd3e1] shadow-xs bg-white shrink-0"
-                              >
-                                <img
-                                  src={r.checkOutPhoto}
-                                  alt={`Foto Pulang ${r.user.name}`}
-                                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                />
-                                <span className="absolute inset-0 bg-[#0b2830]/0 group-hover:bg-[#0b2830]/35 flex items-center justify-center transition-colors">
-                                  <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
-                                </span>
-                                <span className="absolute bottom-0 inset-x-0 bg-[#006b7f]/85 text-white text-[9px] font-bold py-0.5 text-center">
-                                  Pulang
-                                </span>
-                              </button>
-                            ) : (
-                              <div className="w-14 h-[72px] rounded-xl border border-dashed border-[#bfeaf2] bg-white/50 flex flex-col items-center justify-center text-[#567079]/60 gap-0.5">
-                                <Camera className="w-3.5 h-3.5" />
-                                <span className="text-[9px] font-semibold">
-                                  Pulang
-                                </span>
-                              </div>
-                            )}
+                            {/* Foto Pulang */}
+                            <div className="flex flex-col items-center gap-1">
+                              {r.checkOutPhoto ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLightboxPhoto({
+                                      src: r.checkOutPhoto!,
+                                      title: `Foto Pulang • ${r.user.name}`,
+                                      subtitle: `${formatDateId(r.date)} • Pukul ${formatTimeWib(r.checkOutTime)} WIB`,
+                                    })
+                                  }
+                                  title="Klik untuk memperbesar Foto Pulang"
+                                  className="group relative w-14 h-[72px] rounded-xl overflow-hidden border-2 border-[#7dd3e1] shadow-xs bg-white shrink-0"
+                                >
+                                  <img
+                                    src={r.checkOutPhoto}
+                                    alt={`Foto Pulang ${r.user.name}`}
+                                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                  />
+                                  <span className="absolute inset-0 bg-[#0b2830]/0 group-hover:bg-[#0b2830]/35 flex items-center justify-center transition-colors">
+                                    <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                                  </span>
+                                  <span className="absolute bottom-0 inset-x-0 bg-[#006b7f]/85 text-white text-[9px] font-bold py-0.5 text-center">
+                                    Pulang
+                                  </span>
+                                </button>
+                              ) : (
+                                <div className="w-14 h-[72px] rounded-xl border border-dashed border-[#bfeaf2] bg-white/50 flex flex-col items-center justify-center text-[#567079]/60 gap-0.5">
+                                  <Camera className="w-3.5 h-3.5" />
+                                  <span className="text-[9px] font-semibold">
+                                    Pulang
+                                  </span>
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </td>
 
                       <td className="px-3 py-3.5 text-center whitespace-nowrap">
@@ -771,7 +788,15 @@ export default function AdminAbsensiPage() {
                             ? `${r.checkInDistance} m`
                             : "-"}
                         </span>
-                        {r.isWfh ? (
+                        {r.status === "IZIN" ||
+                        r.status === "SAKIT" ||
+                        r.status === "CUTI" ? (
+                          r.isOutsideRadius && (
+                            <span className="block mt-1 text-[10px] font-bold text-[#006b7f] bg-[#eef8fb] border border-[#bfeaf2] rounded-full px-2 py-0.5 whitespace-nowrap">
+                              Luar Area ({r.status})
+                            </span>
+                          )
+                        ) : r.isWfh ? (
                           <span className="block mt-1 text-[10px] font-bold text-[#006b7f] bg-[#e6f7fa] border border-[#bfeaf2] rounded-full px-2 py-0.5 whitespace-nowrap">
                             WFH (Luar Lokasi)
                           </span>
@@ -790,7 +815,11 @@ export default function AdminAbsensiPage() {
                                 ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                 : r.status === "TERLAMBAT"
                                   ? "bg-amber-50 text-amber-700 border-amber-200"
-                                  : "bg-sky-50 text-sky-700 border-sky-200"
+                                  : r.status === "SAKIT"
+                                    ? "bg-orange-50 text-orange-700 border-orange-200"
+                                    : r.status === "ALPHA"
+                                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                                      : "bg-sky-50 text-sky-700 border-sky-200"
                             }`}
                           >
                             {r.status}

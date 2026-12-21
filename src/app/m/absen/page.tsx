@@ -10,7 +10,10 @@ import {
   CalendarOff,
   Camera,
   CheckCircle2,
+  FileText,
+  HeartPulse,
   Home,
+  Info,
   LocateFixed,
   MapPin,
   Moon,
@@ -87,6 +90,10 @@ export default function MobileAbsenPage() {
   const [notes, setNotes] = useState("");
   const [isDinasLuar, setIsDinasLuar] = useState(false);
   const [workMode, setWorkMode] = useState<"WFO" | "WFH">("WFO");
+  const [attendanceTab, setAttendanceTab] = useState<"ATTENDANCE" | "LEAVE">(
+    "ATTENDANCE"
+  );
+  const [leaveSubType, setLeaveSubType] = useState<"IZIN" | "SAKIT">("IZIN");
   const [selectedShiftId, setSelectedShiftId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitResult, setSubmitResult] = useState<{
@@ -425,37 +432,75 @@ export default function MobileAbsenPage() {
   const isInsideRadius =
     distance !== null && site ? distance <= site.radiusMeters : false;
   const allowOutside = info?.user.position?.allowOutsideRadius ?? false;
+  const isLeaveMode = !isCheckOut && attendanceTab === "LEAVE";
   const canChooseWfh = Boolean(
-    info?.isWfhAllowedToday || (isCheckOut && activeAtt?.isWfh)
+    !isLeaveMode && (info?.isWfhAllowedToday || (isCheckOut && activeAtt?.isWfh))
   );
   const wfhMode = canChooseWfh && workMode === "WFH";
   const radiusBlocked =
-    distance !== null && !isInsideRadius && !allowOutside && !wfhMode;
+    !isLeaveMode &&
+    distance !== null &&
+    !isInsideRadius &&
+    !allowOutside &&
+    !wfhMode;
   const dinasMode =
-    allowOutside && (isDinasLuar || (distance !== null && !isInsideRadius));
-  const notesMissing = dinasMode && notes.trim().length === 0;
+    !isLeaveMode &&
+    allowOutside &&
+    (isDinasLuar || (distance !== null && !isInsideRadius));
+  const trimmedNotesLength = notes.trim().length;
+  const leaveNotesInvalid = isLeaveMode && trimmedNotesLength < 20;
+  const notesMissing = dinasMode && trimmedNotesLength === 0;
+
+  function handleTabSwitch(tab: "ATTENDANCE" | "LEAVE") {
+    if (tab === attendanceTab) return;
+    setAttendanceTab(tab);
+    setSubmitResult(null);
+    if (tab === "LEAVE") {
+      stopCamera();
+    } else {
+      startCamera();
+    }
+  }
 
   async function handleSubmit() {
-    if (!coords || !photoDataUrl || notesMissing) return;
+    if (!coords) return;
+    if (isLeaveMode) {
+      if (trimmedNotesLength < 20) return;
+    } else if (!photoDataUrl || notesMissing) {
+      return;
+    }
+
     setSubmitting(true);
     setSubmitResult(null);
 
     try {
       const device = await getClientDevicePayload();
+      const payload = isLeaveMode
+        ? {
+            type: "LEAVE",
+            leaveStatus: leaveSubType,
+            latitude: coords.lat,
+            longitude: coords.lng,
+            notes,
+            shiftId: selectedShiftId,
+            device,
+          }
+        : {
+            type: isCheckOut ? "CHECK_OUT" : "CHECK_IN",
+            latitude: coords.lat,
+            longitude: coords.lng,
+            photoDataUrl,
+            notes,
+            isDinasLuar: dinasMode,
+            isWfh: wfhMode,
+            shiftId: !isCheckOut ? selectedShiftId : undefined,
+            device,
+          };
+
       const res = await fetch("/api/employee/attendance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: isCheckOut ? "CHECK_OUT" : "CHECK_IN",
-          latitude: coords.lat,
-          longitude: coords.lng,
-          photoDataUrl,
-          notes,
-          isDinasLuar: dinasMode,
-          isWfh: wfhMode,
-          shiftId: !isCheckOut ? selectedShiftId : undefined,
-          device,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -598,6 +643,125 @@ export default function MobileAbsenPage() {
         </div>
       ) : (
         <>
+          {/* Tab Pemilih Hadir Kerja vs Izin / Sakit (Saat Belum Check-In) */}
+          {!isCheckOut && (
+            <div className="glass-card rounded-3xl p-1.5 grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleTabSwitch("ATTENDANCE")}
+                className={`py-2.5 px-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
+                  attendanceTab === "ATTENDANCE"
+                    ? "bg-[#007c92] text-white shadow-sm shadow-[#007c92]/25"
+                    : "text-[#567079] hover:text-[#0f2a33] hover:bg-white/60"
+                }`}
+              >
+                <Camera className="w-3.5 h-3.5" />
+                Hadir Kerja
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTabSwitch("LEAVE")}
+                className={`py-2.5 px-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
+                  attendanceTab === "LEAVE"
+                    ? "bg-[#007c92] text-white shadow-sm shadow-[#007c92]/25"
+                    : "text-[#567079] hover:text-[#0f2a33] hover:bg-white/60"
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                Izin / Sakit
+              </button>
+            </div>
+          )}
+
+          {/* Pilihan Sub-Jenis Izin vs Sakit & Info Aturan */}
+          {isLeaveMode && (
+            <div className="glass-card rounded-3xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#0f2a33]">
+                  Pilih Jenis Keterangan
+                </span>
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  Tanpa Selfie &amp; Tidak Wajib Pulang
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setLeaveSubType("IZIN")}
+                  className={`p-3 rounded-2xl border text-left transition ${
+                    leaveSubType === "IZIN"
+                      ? "bg-[#0a5e70] text-white border-[#0a5e70] shadow-md shadow-[#0a5e70]/25"
+                      : "glass-tile text-[#0f2a33] hover:bg-white/75"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold">Izin</span>
+                    <FileText
+                      className={`w-4 h-4 ${
+                        leaveSubType === "IZIN"
+                          ? "text-cyan-200"
+                          : "text-[#008fa6]"
+                      }`}
+                    />
+                  </div>
+                  <p
+                    className={`text-[10px] mt-1 ${
+                      leaveSubType === "IZIN"
+                        ? "text-cyan-100"
+                        : "text-[#567079]"
+                    }`}
+                  >
+                    Keperluan mendadak / keluarga
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setLeaveSubType("SAKIT")}
+                  className={`p-3 rounded-2xl border text-left transition ${
+                    leaveSubType === "SAKIT"
+                      ? "bg-[#0a5e70] text-white border-[#0a5e70] shadow-md shadow-[#0a5e70]/25"
+                      : "glass-tile text-[#0f2a33] hover:bg-white/75"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold">Sakit</span>
+                    <HeartPulse
+                      className={`w-4 h-4 ${
+                        leaveSubType === "SAKIT"
+                          ? "text-rose-200"
+                          : "text-rose-500"
+                      }`}
+                    />
+                  </div>
+                  <p
+                    className={`text-[10px] mt-1 ${
+                      leaveSubType === "SAKIT"
+                        ? "text-cyan-100"
+                        : "text-[#567079]"
+                    }`}
+                  >
+                    Tidak enak badan / sakit mendadak
+                  </p>
+                </button>
+              </div>
+
+              <div className="rounded-2xl bg-[#eef8fb] border border-[#bfeaf2] p-3 flex items-start gap-2 text-[11px] text-[#006b7f] leading-relaxed">
+                <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#007c92]" />
+                <p>
+                  Khusus izin/sakit mendadak <strong>1 hari ini</strong>. Jika
+                  berhalangan beberapa hari ke depan, wajib mengajukan melalui
+                  menu{" "}
+                  <Link href="/m/izin" className="font-extrabold underline">
+                    Pengajuan Izin
+                  </Link>{" "}
+                  untuk persetujuan Admin.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Pilihan Mode WFO / WFH (Khusus Jabatan yang Dijadwalkan WFH Hari Ini) */}
           {canChooseWfh && (
             <div className="glass-card rounded-3xl p-4 space-y-2.5">
@@ -756,7 +920,12 @@ export default function MobileAbsenPage() {
                     (maks. {site?.radiusMeters ?? 150} m)
                   </span>
                 </div>
-                {isInsideRadius ? (
+                {isLeaveMode ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]">
+                    <MapPin className="w-3.5 h-3.5" />
+                    Lokasi Tercatat (Bebas Radius)
+                  </span>
+                ) : isInsideRadius ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2]">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     Dalam Radius
@@ -795,7 +964,7 @@ export default function MobileAbsenPage() {
               </div>
             )}
 
-            {allowOutside && (
+            {allowOutside && !isLeaveMode && (
               <div className="pt-1">
                 <label className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50/80 border border-amber-200/80 px-3.5 py-2.5 cursor-pointer">
                   <div className="text-[11px] text-amber-900">
@@ -826,107 +995,133 @@ export default function MobileAbsenPage() {
             )}
           </div>
 
-          {/* Kartu Kamera Selfie */}
-          <div className="glass-card rounded-3xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#0f2a33] flex items-center gap-1.5">
-                <Camera className="w-4 h-4 text-[#008fa6]" />
-                Foto Selfie Kehadiran
-              </span>
-              {photoDataUrl && (
+          {/* Kartu Kamera Selfie (Tidak wajib saat mode Izin / Sakit) */}
+          {!isLeaveMode && (
+            <div className="glass-card rounded-3xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#0f2a33] flex items-center gap-1.5">
+                  <Camera className="w-4 h-4 text-[#008fa6]" />
+                  Foto Selfie Kehadiran
+                </span>
+                {photoDataUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRetake}
+                    className="text-xs font-semibold text-[#007c92] flex items-center gap-1"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Foto Ulang
+                  </button>
+                )}
+              </div>
+
+              <div className="relative w-full aspect-[3/4] max-h-[340px] rounded-2xl overflow-hidden bg-[#0b2830] flex items-center justify-center">
+                {photoDataUrl ? (
+                  <img
+                    src={photoDataUrl}
+                    alt="Preview Selfie"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <>
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className={`w-full h-full object-cover -scale-x-100 ${
+                        cameraActive ? "block" : "hidden"
+                      }`}
+                    />
+                    {!cameraActive && (
+                      <div className="p-5 text-center text-xs text-slate-300 space-y-3">
+                        <p>{cameraError || "Menyalakan kamera depan..."}</p>
+                        <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#0a5e70] text-white font-semibold cursor-pointer">
+                          <Upload className="w-4 h-4" />
+                          Ambil / Unggah Foto Selfie
+                          <input
+                            type="file"
+                            accept="image/*"
+                            capture="user"
+                            onChange={handleFallbackFile}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </>
+                )}
+                <canvas ref={canvasRef} className="hidden" />
+              </div>
+
+              {!photoDataUrl && cameraActive && (
                 <button
                   type="button"
-                  onClick={handleRetake}
-                  className="text-xs font-semibold text-[#007c92] flex items-center gap-1"
+                  onClick={captureSelfie}
+                  className="w-full py-3 rounded-full bg-[#0a5e70] hover:bg-[#074857] text-white text-sm font-bold flex items-center justify-center gap-2 transition"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Foto Ulang
+                  <Camera className="w-4 h-4" />
+                  Ambil Foto Selfie
                 </button>
               )}
             </div>
+          )}
 
-            <div className="relative w-full aspect-[3/4] max-h-[340px] rounded-2xl overflow-hidden bg-[#0b2830] flex items-center justify-center">
-              {photoDataUrl ? (
-                <img
-                  src={photoDataUrl}
-                  alt="Preview Selfie"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <>
-                  <video
-                    ref={videoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    className={`w-full h-full object-cover -scale-x-100 ${
-                      cameraActive ? "block" : "hidden"
-                    }`}
-                  />
-                  {!cameraActive && (
-                    <div className="p-5 text-center text-xs text-slate-300 space-y-3">
-                      <p>{cameraError || "Menyalakan kamera depan..."}</p>
-                      <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#0a5e70] text-white font-semibold cursor-pointer">
-                        <Upload className="w-4 h-4" />
-                        Ambil / Unggah Foto Selfie
-                        <input
-                          type="file"
-                          accept="image/*"
-                          capture="user"
-                          onChange={handleFallbackFile}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-                  )}
-                </>
-              )}
-              <canvas ref={canvasRef} className="hidden" />
-            </div>
-
-            {!photoDataUrl && cameraActive && (
-              <button
-                type="button"
-                onClick={captureSelfie}
-                className="w-full py-3 rounded-full bg-[#0a5e70] hover:bg-[#074857] text-white text-sm font-bold flex items-center justify-center gap-2 transition"
-              >
-                <Camera className="w-4 h-4" />
-                Ambil Foto Selfie
-              </button>
-            )}
-          </div>
-
-          {/* Catatan / Keterangan Dinas */}
-          <div className="glass-card rounded-3xl p-4">
-            <div className="flex items-center justify-between mb-1.5">
+          {/* Catatan / Keterangan */}
+          <div className="glass-card rounded-3xl p-4 space-y-2">
+            <div className="flex items-center justify-between">
               <label className="block text-xs font-bold text-[#0f2a33]">
-                {dinasMode
-                  ? "Keterangan Dinas Luar"
-                  : "Catatan (Opsional)"}
+                {isLeaveMode
+                  ? `Keterangan ${leaveSubType === "SAKIT" ? "Sakit" : "Izin"} (Wajib Jelas)`
+                  : dinasMode
+                    ? "Keterangan Dinas Luar"
+                    : "Catatan (Opsional)"}
               </label>
-              {dinasMode && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
-                  Wajib diisi
+              {isLeaveMode ? (
+                <span
+                  className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                    leaveNotesInvalid
+                      ? "bg-rose-100 text-rose-700"
+                      : "bg-emerald-100 text-emerald-700"
+                  }`}
+                >
+                  {trimmedNotesLength} / 20 karakter min.
                 </span>
+              ) : (
+                dinasMode && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                    Wajib diisi
+                  </span>
+                )
               )}
             </div>
             <textarea
-              rows={2}
+              rows={isLeaveMode ? 3 : 2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder={
-                dinasMode
-                  ? "Contoh: Mengantar sampel / dinas luar kota / antar pimpinan..."
-                  : wfhMode
-                    ? "Contoh: WFH hari Jumat — rekap berkas / pelayanan daring..."
-                    : "Contoh: Dinas pagi di lobby utama / serah terima shift..."
+                isLeaveMode
+                  ? leaveSubType === "SAKIT"
+                    ? "Contoh: Tidak dapat masuk kerja hari ini karena sedang demam tinggi dan harus beristirahat di rumah..."
+                    : "Contoh: Izin tidak dapat masuk kerja hari ini karena ada urusan keluarga mendadak yang harus diselesaikan..."
+                  : dinasMode
+                    ? "Contoh: Mengantar sampel / dinas luar kota / antar pimpinan..."
+                    : wfhMode
+                      ? "Contoh: WFH hari Jumat — rekap berkas / pelayanan daring..."
+                      : "Contoh: Dinas pagi di lobby utama / serah terima shift..."
               }
               className={`w-full rounded-2xl border bg-white/60 p-3 text-xs text-[#0f2a33] focus:outline-none focus:ring-2 focus:bg-white ${
-                notesMissing
+                notesMissing || leaveNotesInvalid
                   ? "border-amber-300 focus:ring-amber-400/25 focus:border-amber-500"
                   : "border-white/80 focus:ring-[#008fa6]/20 focus:border-[#008fa6]"
               }`}
             />
+            {isLeaveMode && leaveNotesInvalid && (
+              <p className="text-[11px] text-amber-700 font-medium">
+                Mohon tulis keterangan dengan jelas (kurang{" "}
+                {20 - trimmedNotesLength} karakter lagi).
+              </p>
+            )}
           </div>
 
           {submitResult && (
@@ -947,9 +1142,9 @@ export default function MobileAbsenPage() {
             disabled={
               submitting ||
               !coords ||
-              !photoDataUrl ||
-              radiusBlocked ||
-              notesMissing
+              (isLeaveMode
+                ? leaveNotesInvalid
+                : !photoDataUrl || radiusBlocked || notesMissing)
             }
             onClick={handleSubmit}
             className={`w-full py-4 rounded-full text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition disabled:opacity-50 ${
@@ -960,10 +1155,14 @@ export default function MobileAbsenPage() {
           >
             <Send className="w-4 h-4" />
             {submitting
-              ? "Mengirim Absensi..."
-              : isCheckOut
-                ? "Kirim Absen Pulang"
-                : "Kirim Absen Masuk"}
+              ? isLeaveMode
+                ? "Mengirim Pengajuan..."
+                : "Mengirim Absensi..."
+              : isLeaveMode
+                ? `Kirim Keterangan ${leaveSubType === "SAKIT" ? "Sakit" : "Izin"}`
+                : isCheckOut
+                  ? "Kirim Absen Pulang"
+                  : "Kirim Absen Masuk"}
           </button>
         </>
       )}

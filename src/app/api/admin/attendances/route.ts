@@ -76,7 +76,12 @@ export async function GET(request: Request) {
         _count: { _all: true },
       }),
       prisma.attendance.count({
-        where: { ...where, isOutsideRadius: true, isWfh: false },
+        where: {
+          ...where,
+          isOutsideRadius: true,
+          isWfh: false,
+          status: { in: ["HADIR", "TERLAMBAT"] },
+        },
       }),
       prisma.attendance.count({
         where: { ...where, isDeviceMismatch: true },

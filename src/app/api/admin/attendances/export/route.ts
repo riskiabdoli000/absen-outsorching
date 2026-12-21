@@ -32,12 +32,22 @@ function formatShortDate(dateVal: Date): string {
 }
 
 function getLocationModeLabel(row: {
+  status: string;
   isWfh: boolean;
   isOutsideRadius: boolean;
   checkInDistance: number | null;
 }): string {
   const dist =
     row.checkInDistance !== null ? ` (${row.checkInDistance} m)` : "";
+  if (
+    row.status === "IZIN" ||
+    row.status === "SAKIT" ||
+    row.status === "CUTI"
+  ) {
+    return row.isOutsideRadius
+      ? `Luar Lokasi (${row.status})${dist}`
+      : `Di Lokasi (${row.status})${dist}`;
+  }
   if (row.isWfh) return `WFH (Luar Lokasi)${dist}`;
   if (row.isOutsideRadius) return `Dinas Luar${dist}`;
   return `Di Lokasi${dist}`;
@@ -158,7 +168,10 @@ export async function GET(request: Request) {
   ).length;
   const wfhCount = attendances.filter((a) => a.isWfh).length;
   const dinasCount = attendances.filter(
-    (a) => a.isOutsideRadius && !a.isWfh
+    (a) =>
+      a.isOutsideRadius &&
+      !a.isWfh &&
+      (a.status === "HADIR" || a.status === "TERLAMBAT")
   ).length;
 
   const safeBaseName = `Monitoring-Absensi-BBPOM-Palembang-${startDateStr}-sd-${endDateStr}`;

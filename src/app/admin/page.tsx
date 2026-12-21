@@ -736,7 +736,9 @@ export default function AdminDashboardPage() {
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]">
                             WFH
                           </span>
-                        ) : att.isOutsideRadius ? (
+                        ) : att.isOutsideRadius &&
+                          (att.status === "HADIR" ||
+                            att.status === "TERLAMBAT") ? (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
                             Dinas
                           </span>
