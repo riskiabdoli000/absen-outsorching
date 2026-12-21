@@ -14,7 +14,6 @@ import {
   Moon,
   Plus,
   RefreshCw,
-  Send,
   ShieldCheck,
   Sun,
   Trash2,
@@ -132,7 +131,6 @@ export default function AdminShiftAndPositionPage() {
     totalSubscriptions: 0,
   });
   const [savingNotif, setSavingNotif] = useState(false);
-  const [testingNotif, setTestingNotif] = useState(false);
   const [notifToast, setNotifToast] = useState<{
     ok: boolean;
     text: string;
@@ -259,24 +257,6 @@ export default function AdminShiftAndPositionPage() {
       }
     } finally {
       setSavingNotif(false);
-    }
-  }
-
-  async function handleTestBroadcastNotif() {
-    setTestingNotif(true);
-    setNotifToast(null);
-    try {
-      const res = await fetch("/api/admin/notifications", { method: "POST" });
-      const json = await res.json().catch(() => ({}));
-      setNotifToast({
-        ok: res.ok,
-        text:
-          json.message ||
-          json.error ||
-          "Selesai mengirim notifikasi uji.",
-      });
-    } finally {
-      setTestingNotif(false);
     }
   }
 
@@ -798,16 +778,6 @@ export default function AdminShiftAndPositionPage() {
               />
               Aktifkan Pengingat Push Notifikasi Otomatis ke HP Karyawan
             </label>
-
-            <button
-              type="button"
-              disabled={testingNotif || notifStats.totalSubscriptions === 0}
-              onClick={handleTestBroadcastNotif}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-[#e6f7fa] border border-[#bfeaf2] text-[#006b7f] text-xs font-bold transition disabled:opacity-50"
-            >
-              <Send className="w-3.5 h-3.5" />
-              {testingNotif ? "Mengirim..." : "Kirim Tes ke Semua Perangkat"}
-            </button>
           </div>
 
           <div className="grid lg:grid-cols-2 gap-4">

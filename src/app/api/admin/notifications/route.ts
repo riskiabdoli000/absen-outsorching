@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 import {
   ensureVapidConfigured,
   getNotificationSettings,
-  sendPushToSubscriptions,
 } from "@/lib/web-push";
 
 export async function GET() {
@@ -102,46 +101,6 @@ export async function PATCH(request: Request) {
     console.error("Update notification settings error:", error);
     return NextResponse.json(
       { error: "Gagal menyimpan pengaturan notifikasi." },
-      { status: 500 }
-    );
-  }
-}
-
-export async function POST() {
-  const auth = await requireAdmin();
-  if (auth.errorResponse) return auth.errorResponse;
-
-  try {
-    const subs = await prisma.pushSubscription.findMany({
-      where: { user: { role: "OUTSOURCING", isActive: true } },
-      select: { id: true, endpoint: true, p256dh: true, auth: true },
-    });
-
-    if (subs.length === 0) {
-      return NextResponse.json(
-        {
-          error:
-            "Belum ada karyawan outsourcing yang mengaktifkan push notifikasi.",
-        },
-        { status: 400 }
-      );
-    }
-
-    const res = await sendPushToSubscriptions(subs, {
-      title: "Pengingat Absensi — BBPOM Palembang",
-      body: "Ini adalah pesan uji pengingat absensi dari Administrator. Pastikan lokasi GPS aktif saat melakukan absensi.",
-      url: "/m/absen",
-      tag: "bbpom-admin-test",
-    });
-
-    return NextResponse.json({
-      success: true,
-      ...res,
-      message: `Notifikasi uji berhasil dikirim ke ${res.sent} perangkat terdaftar.`,
-    });
-  } catch {
-    return NextResponse.json(
-      { error: "Gagal mengirim notifikasi uji." },
       { status: 500 }
     );
   }

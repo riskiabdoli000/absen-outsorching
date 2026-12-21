@@ -4,67 +4,16 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  ChevronDown,
-  ChevronUp,
   Eye,
   EyeOff,
   HelpCircle,
   Lock,
   LogIn,
-  ShieldCheck,
   UserCheck,
   X,
 } from "lucide-react";
 import { getClientDevicePayload } from "@/lib/device";
 import LogoDrawLoader from "@/components/LogoDrawLoader";
-
-const TEST_ACCOUNTS = [
-  {
-    label: "Front Office (Reguler) — Winda Ayu Pratiwi, A.Md.",
-    nik: "1671086707970003",
-    pass: "bbpom123",
-    style:
-      "bg-teal-50/80 hover:bg-teal-100/80 border-teal-200/70 text-teal-900",
-    subColor: "text-teal-700",
-  },
-  {
-    label: "Cleaning Service — Meldiana",
-    nik: "1671024905870019",
-    pass: "bbpom123",
-    style: "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-800",
-    subColor: "text-slate-600",
-  },
-  {
-    label: "Driver (Reguler) — Edi Oktavian Pajri",
-    nik: "1608010910840004",
-    pass: "bbpom123",
-    style: "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-800",
-    subColor: "text-slate-600",
-  },
-  {
-    label: "Security — Rizal Effendi",
-    nik: "1671122210790005",
-    pass: "bbpom123",
-    style: "bg-sky-50/80 hover:bg-sky-100/80 border-sky-200/70 text-sky-900",
-    subColor: "text-sky-700",
-  },
-  {
-    label: "Security — Rico Rivaldo",
-    nik: "1671140109850007",
-    pass: "bbpom123",
-    style:
-      "bg-indigo-50/80 hover:bg-indigo-100/80 border-indigo-200/70 text-indigo-900",
-    subColor: "text-indigo-700",
-  },
-  {
-    label: "Admin Dashboard (Web Desktop)",
-    nik: "ADMIN001",
-    pass: "admin123",
-    style:
-      "bg-amber-50/80 hover:bg-amber-100/80 border-amber-200/70 text-amber-900",
-    subColor: "text-amber-800",
-  },
-];
 
 interface AuthFlowScreenProps {
   initialMode: "welcome" | "login";
@@ -83,7 +32,6 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
     "verifying"
   );
   const [error, setError] = useState<string | null>(null);
-  const [showHelper, setShowHelper] = useState(false);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -98,7 +46,6 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
     if (nextMode === mode) return;
     setError(null);
     setShowGuide(false);
-    setShowHelper(false);
     setMode(nextMode);
     const targetUrl = nextMode === "login" ? "/login" : "/";
     if (window.location.pathname !== targetUrl) {
@@ -147,12 +94,6 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
       setError("Tidak dapat terhubung ke server.");
       setLoading(false);
     }
-  }
-
-  function fillCredentials(id: string, pw: string) {
-    setIdentifier(id);
-    setPassword(pw);
-    setError(null);
   }
 
   const isLogin = mode === "login";
@@ -349,7 +290,7 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
                       type="text"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="Contoh: 1671086707970003"
+                      placeholder="Masukkan 16 digit NIK / Email"
                       required
                       autoComplete="username"
                       tabIndex={isLogin ? 0 : -1}
@@ -400,50 +341,6 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
                   {loading ? "Memverifikasi..." : "Masuk Sekarang"}
                 </button>
               </form>
-
-              {/* Info Akun Uji Coba (Collapsible) */}
-              <div className="mt-4 pt-3 border-t border-[#bfeaf2]/60">
-                <button
-                  type="button"
-                  onClick={() => setShowHelper((prev) => !prev)}
-                  tabIndex={isLogin ? 0 : -1}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white/75 hover:bg-[#e6f7fa]/80 border border-[#bfeaf2]/50 text-xs font-semibold text-[#0f2a33] transition"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-[#008fa6]" />
-                    Akun Awal (Testing)
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-[#567079]">
-                    {showHelper ? "Tutup" : "Pilih Akun"}
-                    {showHelper ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
-                  </span>
-                </button>
-
-                {showHelper && (
-                  <div className="mt-2 space-y-2 text-xs max-h-44 overflow-y-auto pr-0.5">
-                    {TEST_ACCOUNTS.map((acc) => (
-                      <button
-                        key={acc.nik}
-                        type="button"
-                        onClick={() => fillCredentials(acc.nik, acc.pass)}
-                        className={`w-full text-left p-2.5 rounded-2xl border transition ${acc.style}`}
-                      >
-                        <div className="font-semibold leading-snug">
-                          {acc.label}
-                        </div>
-                        <div className={`mt-0.5 text-[11px] ${acc.subColor}`}>
-                          NIK: <span className="font-mono">{acc.nik}</span> &bull;
-                          Pass: <span className="font-mono">{acc.pass}</span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
             </div>
 
             <p className="text-center text-[11px] text-[#567079]/75 pt-3 shrink-0">

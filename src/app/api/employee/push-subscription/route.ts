@@ -6,7 +6,6 @@ import {
   getNotificationSettings,
   getVapidPublicKey,
   hashEndpoint,
-  sendPushToSubscriptions,
 } from "@/lib/web-push";
 
 export async function GET(request: NextRequest) {
@@ -57,49 +56,6 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-
-    if (body.action === "test") {
-      const subs = await prisma.pushSubscription.findMany({
-        where: { userId: session.userId },
-        select: { id: true, endpoint: true, p256dh: true, auth: true },
-      });
-
-      if (subs.length === 0) {
-        return NextResponse.json(
-          { error: "Perangkat Anda belum terdaftar untuk push notifikasi." },
-          { status: 400 }
-        );
-      }
-
-      const user = await prisma.user.findUnique({
-        where: { id: session.userId },
-        select: { name: true },
-      });
-
-      const res = await sendPushToSubscriptions(subs, {
-        title: "Tes Pengingat Absensi — BBPOM Palembang",
-        body: `Halo ${user?.name || "Karyawan"}, notifikasi push di HP Anda sudah aktif dan siap digunakan!`,
-        url: "/m/absen",
-        tag: "bbpom-push-test",
-      });
-
-      if (res.sent === 0) {
-        return NextResponse.json(
-          {
-            error:
-              "Gagal mengirim tes notifikasi. Coba matikan lalu aktifkan ulang notifikasi.",
-          },
-          { status: 500 }
-        );
-      }
-
-      return NextResponse.json({
-        success: true,
-        sent: res.sent,
-        message: "Tes push notifikasi berhasil dikirim ke HP Anda.",
-      });
-    }
-
     const sub = body.subscription;
     const endpoint = sub?.endpoint ? String(sub.endpoint).trim() : "";
     const p256dh = sub?.keys?.p256dh ? String(sub.keys.p256dh).trim() : "";

@@ -16,7 +16,6 @@ import {
   LogOut,
   Mail,
   MapPin,
-  Send,
   ShieldCheck,
   Smartphone,
   User,
@@ -259,25 +258,6 @@ export default function MobileProfilePage() {
         text: "Push notifikasi pada perangkat ini dinonaktifkan.",
       });
       await loadPushStatus();
-    } finally {
-      setPushLoading(false);
-    }
-  }
-
-  async function handleTestPush() {
-    setPushLoading(true);
-    setPushMsg(null);
-    try {
-      const res = await fetch("/api/employee/push-subscription", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "test" }),
-      });
-      const json = await res.json();
-      setPushMsg({
-        ok: res.ok,
-        text: json.message || json.error || "Selesai mengirim tes notifikasi.",
-      });
     } finally {
       setPushLoading(false);
     }
@@ -610,23 +590,17 @@ export default function MobileProfilePage() {
             lalu muat ulang halaman.
           </div>
         ) : pushState.subscribed ? (
-          <div className="flex items-center gap-2 pt-0.5">
-            <button
-              type="button"
-              disabled={pushLoading}
-              onClick={handleTestPush}
-              className="flex-1 py-2.5 px-3 rounded-full bg-[#e6f7fa] hover:bg-cyan-100 border border-[#bfeaf2] text-[#006b7f] font-extrabold inline-flex items-center justify-center gap-1.5 transition disabled:opacity-60"
-            >
-              <Send className="w-3.5 h-3.5" />
-              {pushLoading ? "Mengirim..." : "Tes Notifikasi"}
-            </button>
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-emerald-50/75 border border-emerald-200/80 px-3.5 py-2.5">
+            <span className="text-[11px] font-semibold text-emerald-800">
+              Notifikasi pengingat aktif di HP ini
+            </span>
             <button
               type="button"
               disabled={pushLoading}
               onClick={handleDisablePush}
-              className="py-2.5 px-4 rounded-full bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-[#567079] hover:text-rose-700 font-bold transition disabled:opacity-60"
+              className="py-1.5 px-3.5 rounded-full bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-[#567079] hover:text-rose-700 text-[11px] font-bold transition disabled:opacity-60 shrink-0"
             >
-              Matikan
+              {pushLoading ? "Memproses..." : "Matikan"}
             </button>
           </div>
         ) : (
@@ -637,7 +611,7 @@ export default function MobileProfilePage() {
             className="w-full py-3 px-4 rounded-full bg-[#007c92] hover:bg-[#00687a] active:scale-[0.98] text-white font-extrabold inline-flex items-center justify-center gap-2 shadow-sm shadow-[#007c92]/25 transition disabled:opacity-60"
           >
             <BellRing className="w-4 h-4" />
-            {pushLoading ? "Mengaktifkan..." : "Aktifkan Push Notifikasi"}
+            {pushLoading ? "Mengaktifkan..." : "Aktifkan Notifikasi Perangkat"}
           </button>
         )}
       </div>

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import {
   CalendarRange,
   Check,
+  ChevronLeft,
+  ChevronRight,
   FileCheck2,
   Paperclip,
   RefreshCw,
@@ -46,6 +48,22 @@ const STATUS_TABS = [
   { key: "REJECTED", label: "Ditolak" },
 ] as const;
 
+const PAGE_SIZE = 18;
+
+function getPageNumbers(current: number, total: number): Array<number | "..."> {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages: Array<number | "..."> = [1];
+  if (current > 3) pages.push("...");
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (current < total - 2) pages.push("...");
+  pages.push(total);
+  return pages;
+}
+
 function calcDaysInclusive(startIso: string, endIso: string): number {
   const start = new Date(startIso.slice(0, 10));
   const end = new Date(endIso.slice(0, 10));
@@ -56,6 +74,9 @@ function calcDaysInclusive(startIso: string, endIso: string): number {
 export default function AdminIzinPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [leaves, setLeaves] = useState<LeaveRow[]>([]);
   const [summary, setSummary] = useState<LeaveSummary>({
     total: 0,
@@ -80,18 +101,31 @@ export default function AdminIzinPage() {
       if (isManual) setRefreshing(true);
       else setLoading(true);
       try {
-        const res = await fetch(`/api/admin/leaves?status=${statusFilter}`, {
+        const qs = new URLSearchParams({
+          status: statusFilter,
+          search,
+          page: String(page),
+          limit: String(PAGE_SIZE),
+        });
+        const res = await fetch(`/api/admin/leaves?${qs.toString()}`, {
           cache: "no-store",
         });
         const json = await res.json();
         if (json.leaves) setLeaves(json.leaves);
         if (json.summary) setSummary(json.summary);
+        if (json.pagination) {
+          setTotalCount(json.pagination.totalCount);
+          setTotalPages(json.pagination.totalPages);
+          if (json.pagination.page !== page) {
+            setPage(json.pagination.page);
+          }
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [statusFilter]
+    [statusFilter, search, page]
   );
 
   useEffect(() => {
@@ -153,16 +187,9 @@ export default function AdminIzinPage() {
     }
   }
 
-  const filteredLeaves = leaves.filter((lv) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      lv.user.name.toLowerCase().includes(q) ||
-      lv.user.nik.toLowerCase().includes(q) ||
-      lv.reason.toLowerCase().includes(q) ||
-      (lv.user.position?.name || "").toLowerCase().includes(q)
-    );
-  });
+  const startIndex = totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const endIndex = Math.min(totalCount, page * PAGE_SIZE);
+  const pageNumbers = getPageNumbers(page, totalPages);
 
   return (
     <div className="space-y-6 pb-6">
@@ -245,7 +272,10 @@ export default function AdminIzinPage() {
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setStatusFilter(tab.key)}
+                onClick={() => {
+                  setStatusFilter(tab.key);
+                  setPage(1);
+                }}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold border transition ${
                   active
                     ? "bg-[#0a5e70] text-white border-[#0a5e70] shadow-sm shadow-[#007c92]/20"
@@ -272,7 +302,10 @@ export default function AdminIzinPage() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Cari nama, NIK, atau alasan..."
             className="w-full pl-8 pr-3 py-2 rounded-full border border-[#bfeaf2] bg-white/85 text-xs text-[#0f2a33] placeholder:text-[#567079]/65 focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 focus:border-[#008fa6]"
           />
@@ -290,11 +323,12 @@ export default function AdminIzinPage() {
               Daftar Pengajuan Karyawan
             </h2>
             <p className="text-[11px] text-[#567079]">
-              Menampilkan {filteredLeaves.length} dari {leaves.length} pengajuan
+              Menampilkan {startIndex}&ndash;{endIndex} dari {totalCount}{" "}
+              pengajuan &bull; Maks. {PAGE_SIZE} data per halaman
             </p>
           </div>
           <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]">
-            {filteredLeaves.length} Data
+            {totalCount} Data
           </span>
         </div>
 
@@ -321,14 +355,14 @@ export default function AdminIzinPage() {
                     Memuat data pengajuan...
                   </td>
                 </tr>
-              ) : filteredLeaves.length === 0 ? (
+              ) : leaves.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-10 text-center text-[#567079]">
                     Tidak ada pengajuan izin, sakit, atau cuti yang sesuai.
                   </td>
                 </tr>
               ) : (
-                filteredLeaves.map((lv) => {
+                leaves.map((lv) => {
                   const avatarSrc = getAvatarImage(
                     lv.user.position?.name,
                     lv.user.gender
@@ -468,6 +502,72 @@ export default function AdminIzinPage() {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Bar */}
+        {!loading && totalCount > 0 && (
+          <div className="px-6 py-4 border-t border-[#e4f2f6] bg-[#f6fbfc] flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-[#567079]">
+              Menampilkan{" "}
+              <span className="font-extrabold text-[#0f2a33]">
+                {startIndex}&ndash;{endIndex}
+              </span>{" "}
+              dari{" "}
+              <span className="font-extrabold text-[#0f2a33]">
+                {totalCount}
+              </span>{" "}
+              data &bull; Halaman {page} dari {totalPages} (maks. {PAGE_SIZE}{" "}
+              per halaman)
+            </p>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] text-xs font-bold transition disabled:opacity-45 disabled:pointer-events-none"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                Sebelumnya
+              </button>
+
+              <div className="hidden sm:flex items-center gap-1">
+                {pageNumbers.map((item, idx) =>
+                  item === "..." ? (
+                    <span
+                      key={`dots-${idx}`}
+                      className="px-2 text-xs font-bold text-[#567079]"
+                    >
+                      &hellip;
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setPage(item)}
+                      className={`min-w-[32px] h-8 px-2 rounded-full text-xs font-extrabold transition ${
+                        item === page
+                          ? "bg-[#007c92] text-white shadow-xs"
+                          : "bg-white hover:bg-[#e6f7fa] text-[#0f2a33] border border-[#bfeaf2]"
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] text-xs font-bold transition disabled:opacity-45 disabled:pointer-events-none"
+              >
+                Berikutnya
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Modal Konfirmasi Persetujuan / Penolakan */}

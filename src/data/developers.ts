@@ -25,14 +25,14 @@ export const DEVELOPER_TEAM: DeveloperMember[] = [
     bio: "Merancang arsitektur database, API absensi berbasis GPS geofencing, serta integrasi dashboard monitoring admin.",
     photo: "/assets/pengembang/abdoli.jpeg",
     socials: {
-      instagram: "https://instagram.com",
+      instagram: "https://www.instagram.com/riskiabdoli/",
       linkedin: "https://linkedin.com",
     },
   },
   {
     id: "dev-2",
     badge: "UI/UX & Frontend",
-    name: "Pengembang Kedua",
+    name: "Fatreisya Ayu Miranda",
     role: "UI/UX Designer & Frontend Developer",
     bio: "Mendesain antarmuka mobile-first bertema modern glassmorphism serta alur pengalaman pengguna yang responsif dan nyaman.",
     photo: "/assets/pengembang/dev-2.svg",

@@ -191,7 +191,7 @@ export default function AdminLayout({
               }`}
             >
               <p className="text-sm font-extrabold tracking-tight text-white truncate">
-                Absensi BBPOM
+                Absensi BBPOM di Palembang
               </p>
               <p className="text-[11px] font-medium text-[#7dd3e1] truncate">
                 PT Dapensi Trio Usaha
