@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  BellRing,
   Briefcase,
   CalendarClock,
   CalendarOff,
@@ -13,6 +14,7 @@ import {
   Moon,
   Plus,
   RefreshCw,
+  Send,
   ShieldCheck,
   Sun,
   Trash2,
@@ -72,6 +74,15 @@ function getShiftDurationLabel(
   return m > 0 ? `${h}j ${m}m` : `${h} jam`;
 }
 
+function subtractMinutesWib(hhmm: string, mins: number): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return hhmm;
+  const total = ((h * 60 + m - mins) % 1440 + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(
+    total % 60
+  ).padStart(2, "0")}`;
+}
+
 export default function AdminShiftAndPositionPage() {
   const [shifts, setShifts] = useState<ShiftRow[]>([]);
   const [positions, setPositions] = useState<PositionRow[]>([]);
@@ -111,6 +122,22 @@ export default function AdminShiftAndPositionPage() {
   const [savingWfh, setSavingWfh] = useState(false);
   const [wfhToast, setWfhToast] = useState<string | null>(null);
 
+  // Global Push Notification reminder settings
+  const [notifEnabled, setNotifEnabled] = useState(true);
+  const [checkInMinBefore, setCheckInMinBefore] = useState("30");
+  const [checkOutEnabled, setCheckOutEnabled] = useState(true);
+  const [checkOutMinBefore, setCheckOutMinBefore] = useState("0");
+  const [notifStats, setNotifStats] = useState({
+    subscribedUsersCount: 0,
+    totalSubscriptions: 0,
+  });
+  const [savingNotif, setSavingNotif] = useState(false);
+  const [testingNotif, setTestingNotif] = useState(false);
+  const [notifToast, setNotifToast] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
   // Delete confirmation modal
   const [deleteTarget, setDeleteTarget] = useState<{
     type: "shift" | "position";
@@ -124,11 +151,14 @@ export default function AdminShiftAndPositionPage() {
     if (isManual) setRefreshing(true);
     else setLoading(true);
     try {
-      const [shRes, posRes] = await Promise.all([
+      const [shRes, posRes, notifRes] = await Promise.all([
         fetch("/api/admin/shifts", { cache: "no-store" }).then((r) => r.json()),
         fetch("/api/admin/positions", { cache: "no-store" }).then((r) =>
           r.json()
         ),
+        fetch("/api/admin/notifications", { cache: "no-store" })
+          .then((r) => r.json())
+          .catch(() => ({})),
       ]);
       if (shRes.shifts) setShifts(shRes.shifts);
       if (posRes.positions) {
@@ -142,6 +172,17 @@ export default function AdminShiftAndPositionPage() {
           );
           return fo?.id ?? list[0]?.id ?? "";
         });
+      }
+      if (notifRes.setting) {
+        setNotifEnabled(Boolean(notifRes.setting.isEnabled));
+        setCheckInMinBefore(String(notifRes.setting.checkInMinutesBefore ?? 30));
+        setCheckOutEnabled(Boolean(notifRes.setting.checkOutEnabled));
+        setCheckOutMinBefore(
+          String(notifRes.setting.checkOutMinutesBefore ?? 0)
+        );
+      }
+      if (notifRes.stats) {
+        setNotifStats(notifRes.stats);
       }
     } finally {
       setLoading(false);
@@ -187,6 +228,55 @@ export default function AdminShiftAndPositionPage() {
       }
     } finally {
       setSavingWfh(false);
+    }
+  }
+
+  async function saveNotifSetting(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingNotif(true);
+    setNotifToast(null);
+    try {
+      const res = await fetch("/api/admin/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          isEnabled: notifEnabled,
+          checkInMinutesBefore: Number(checkInMinBefore),
+          checkOutEnabled,
+          checkOutMinutesBefore: Number(checkOutMinBefore),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      setNotifToast({
+        ok: res.ok,
+        text:
+          json.message ||
+          json.error ||
+          "Pengaturan notifikasi berhasil disimpan.",
+      });
+      if (res.ok) {
+        setTimeout(() => setNotifToast(null), 3500);
+      }
+    } finally {
+      setSavingNotif(false);
+    }
+  }
+
+  async function handleTestBroadcastNotif() {
+    setTestingNotif(true);
+    setNotifToast(null);
+    try {
+      const res = await fetch("/api/admin/notifications", { method: "POST" });
+      const json = await res.json().catch(() => ({}));
+      setNotifToast({
+        ok: res.ok,
+        text:
+          json.message ||
+          json.error ||
+          "Selesai mengirim notifikasi uji.",
+      });
+    } finally {
+      setTestingNotif(false);
     }
   }
 
@@ -650,6 +740,217 @@ export default function AdminShiftAndPositionPage() {
             </button>
           </div>
         </div>
+      </section>
+
+      {/* Section Pengaturan Push Notifikasi Global */}
+      <section
+        style={{ animationDelay: "160ms" }}
+        className="animate-admin-up bg-white border border-[#d4ecf2] shadow-xs rounded-3xl p-5 lg:p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#007c92] text-white flex items-center justify-center shrink-0">
+              <BellRing className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold text-[#0f2a33]">
+                Pengaturan Push Notifikasi Pengingat Absensi (Global)
+              </h2>
+              <p className="text-xs text-[#567079]">
+                Atur berapa menit sebelum jam masuk dan pulang notifikasi
+                dikirim ke HP karyawan outsourcing
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#e6f7fa] border border-[#bfeaf2] text-xs font-extrabold text-[#006b7f]">
+              <Users className="w-3.5 h-3.5" />
+              {notifStats.subscribedUsersCount} Karyawan Aktif (
+              {notifStats.totalSubscriptions} Perangkat)
+            </span>
+            {notifToast && (
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold ${
+                  notifToast.ok
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                    : "bg-rose-50 border-rose-200 text-rose-700"
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {notifToast.text}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <form
+          onSubmit={saveNotifSetting}
+          className="bg-[#f4fafc] border border-[#dceff4] rounded-2xl p-4 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#dceff4]">
+            <label className="flex items-center gap-2.5 text-xs font-extrabold text-[#0f2a33] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={notifEnabled}
+                onChange={(e) => setNotifEnabled(e.target.checked)}
+                className="w-4 h-4 rounded accent-[#007c92]"
+              />
+              Aktifkan Pengingat Push Notifikasi Otomatis ke HP Karyawan
+            </label>
+
+            <button
+              type="button"
+              disabled={testingNotif || notifStats.totalSubscriptions === 0}
+              onClick={handleTestBroadcastNotif}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-[#e6f7fa] border border-[#bfeaf2] text-[#006b7f] text-xs font-bold transition disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" />
+              {testingNotif ? "Mengirim..." : "Kirim Tes ke Semua Perangkat"}
+            </button>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-4">
+            {/* Pengingat Absen Masuk */}
+            <div className="bg-white border border-[#dceff4] rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-extrabold text-[#0f2a33]">
+                  Pengingat Absen Masuk
+                </p>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  Sebelum Jam Masuk
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[15, 30, 45, 60].map((m) => (
+                  <button
+                    key={`in-${m}`}
+                    type="button"
+                    onClick={() => setCheckInMinBefore(String(m))}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${
+                      Number(checkInMinBefore) === m
+                        ? "bg-[#007c92] text-white border-[#007c92]"
+                        : "bg-white text-[#567079] border-[#bfeaf2] hover:bg-[#e6f7fa]"
+                    }`}
+                  >
+                    {m} menit
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 text-xs">
+                <label className="font-semibold text-[#567079] shrink-0">
+                  Kustom (menit):
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={180}
+                  value={checkInMinBefore}
+                  onChange={(e) => setCheckInMinBefore(e.target.value)}
+                  className="w-24 rounded-xl border border-[#bfeaf2] bg-white px-3 py-1.5 font-mono font-bold text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25"
+                />
+                <span className="text-[11px] text-[#567079]">
+                  sebelum jam masuk
+                </span>
+              </div>
+            </div>
+
+            {/* Pengingat Absen Pulang */}
+            <div className="bg-white border border-[#dceff4] rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-xs font-extrabold text-[#0f2a33] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={checkOutEnabled}
+                    onChange={(e) => setCheckOutEnabled(e.target.checked)}
+                    className="w-4 h-4 rounded accent-[#007c92]"
+                  />
+                  Pengingat Absen Pulang
+                </label>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]">
+                  Menjelang / Saat Pulang
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[0, 10, 15, 30].map((m) => (
+                  <button
+                    key={`out-${m}`}
+                    type="button"
+                    disabled={!checkOutEnabled}
+                    onClick={() => setCheckOutMinBefore(String(m))}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold border transition disabled:opacity-45 ${
+                      Number(checkOutMinBefore) === m
+                        ? "bg-[#007c92] text-white border-[#007c92]"
+                        : "bg-white text-[#567079] border-[#bfeaf2] hover:bg-[#e6f7fa]"
+                    }`}
+                  >
+                    {m === 0 ? "Tepat jam pulang" : `${m} menit sebelum`}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 text-xs">
+                <label className="font-semibold text-[#567079] shrink-0">
+                  Kustom (menit):
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={180}
+                  disabled={!checkOutEnabled}
+                  value={checkOutMinBefore}
+                  onChange={(e) => setCheckOutMinBefore(e.target.value)}
+                  className="w-24 rounded-xl border border-[#bfeaf2] bg-white px-3 py-1.5 font-mono font-bold text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 disabled:opacity-50"
+                />
+                <span className="text-[11px] text-[#567079]">
+                  sebelum jam pulang
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Simulasi Waktu Kirim per Shift + Tombol Simpan */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="font-bold text-[#0f2a33]">
+                Simulasi Jadwal Kirim:
+              </span>
+              {shifts.map((s) => {
+                const inAt = subtractMinutesWib(
+                  s.startTime,
+                  Math.max(0, Number(checkInMinBefore) || 0)
+                );
+                const outAt = subtractMinutesWib(
+                  s.endTime,
+                  Math.max(0, Number(checkOutMinBefore) || 0)
+                );
+                return (
+                  <span
+                    key={`sim-${s.id}`}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#bfeaf2] text-[#0f2a33]"
+                  >
+                    <strong className="text-[#007c92]">{s.name}:</strong>
+                    <span className="font-mono">
+                      Masuk {inAt}
+                      {checkOutEnabled ? ` • Pulang ${outAt}` : ""}
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingNotif}
+              className="px-5 py-2.5 rounded-full bg-[#007c92] hover:bg-[#00687a] text-white text-xs font-extrabold shadow-xs transition disabled:opacity-60 whitespace-nowrap shrink-0"
+            >
+              {savingNotif ? "Menyimpan..." : "Simpan Pengaturan Notifikasi"}
+            </button>
+          </div>
+        </form>
       </section>
 
       {/* Section Jabatan */}

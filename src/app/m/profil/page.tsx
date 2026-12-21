@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  BellOff,
+  BellRing,
   Briefcase,
   Building2,
   ChevronDown,
@@ -14,6 +16,7 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Send,
   ShieldCheck,
   Smartphone,
   User,
@@ -49,10 +52,59 @@ interface UserProfile {
   } | null;
 }
 
+interface PushConfigState {
+  supported: boolean;
+  permission: NotificationPermission | "unsupported";
+  subscribed: boolean;
+  publicKey: string | null;
+  checkInMinutesBefore: number;
+  checkOutEnabled: boolean;
+  checkOutMinutesBefore: number;
+  reminderEnabled: boolean;
+}
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding)
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const buffer = new ArrayBuffer(rawData.length);
+  const outputArray = new Uint8Array(buffer);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+function subtractMinutesFromTime(hhmm: string, mins: number): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return hhmm;
+  const total = ((h * 60 + m - mins) % 1440 + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(
+    total % 60
+  ).padStart(2, "0")}`;
+}
+
 export default function MobileProfilePage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const [pushState, setPushState] = useState<PushConfigState>({
+    supported: false,
+    permission: "unsupported",
+    subscribed: false,
+    publicKey: null,
+    checkInMinutesBefore: 30,
+    checkOutEnabled: true,
+    checkOutMinutesBefore: 0,
+    reminderEnabled: true,
+  });
+  const [pushLoading, setPushLoading] = useState(false);
+  const [pushMsg, setPushMsg] = useState<{ ok: boolean; text: string } | null>(
+    null
+  );
 
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -64,14 +116,172 @@ export default function MobileProfilePage() {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  useEffect(() => {
-    fetch("/api/auth/me")
-      .then((r) => r.json())
-      .then((json) => {
-        if (json.user) setUser(json.user);
-      })
-      .finally(() => setLoading(false));
+  const loadPushStatus = useCallback(async () => {
+    const supported =
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      "serviceWorker" in navigator &&
+      "PushManager" in window;
+
+    let currentEndpoint = "";
+    let hasBrowserSub = false;
+    if (supported) {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          currentEndpoint = sub.endpoint;
+          hasBrowserSub = true;
+        }
+      } catch {
+        // Abaikan jika SW belum siap
+      }
+    }
+
+    try {
+      const qs = currentEndpoint
+        ? `?endpoint=${encodeURIComponent(currentEndpoint)}`
+        : "";
+      const res = await fetch(`/api/employee/push-subscription${qs}`, {
+        cache: "no-store",
+      });
+      const json = await res.json();
+      setPushState({
+        supported,
+        permission: supported ? Notification.permission : "unsupported",
+        subscribed: supported ? hasBrowserSub && Boolean(json.subscribed) : false,
+        publicKey: json.publicKey ?? null,
+        checkInMinutesBefore: json.settings?.checkInMinutesBefore ?? 30,
+        checkOutEnabled: json.settings?.checkOutEnabled ?? true,
+        checkOutMinutesBefore: json.settings?.checkOutMinutesBefore ?? 0,
+        reminderEnabled: json.settings?.isEnabled ?? true,
+      });
+    } catch {
+      setPushState((prev) => ({
+        ...prev,
+        supported,
+        permission: supported ? Notification.permission : "unsupported",
+      }));
+    }
   }, []);
+
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/auth/me")
+        .then((r) => r.json())
+        .then((json) => {
+          if (json.user) setUser(json.user);
+        }),
+      loadPushStatus(),
+    ]).finally(() => setLoading(false));
+  }, [loadPushStatus]);
+
+  async function handleEnablePush() {
+    if (!pushState.supported || !pushState.publicKey) {
+      setPushMsg({
+        ok: false,
+        text: "Perangkat/browser Anda tidak mendukung push notifikasi atau belum memakai HTTPS.",
+      });
+      return;
+    }
+
+    setPushLoading(true);
+    setPushMsg(null);
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setPushState((prev) => ({ ...prev, permission }));
+        setPushMsg({
+          ok: false,
+          text: "Izin notifikasi ditolak. Aktifkan izin notifikasi di pengaturan browser/HP Anda.",
+        });
+        return;
+      }
+
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(pushState.publicKey),
+        });
+      }
+
+      const res = await fetch("/api/employee/push-subscription", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscription: sub.toJSON() }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setPushMsg({
+          ok: false,
+          text: json.error || "Gagal menyimpan langganan notifikasi.",
+        });
+        return;
+      }
+
+      setPushMsg({
+        ok: true,
+        text: json.message || "Push notifikasi pengingat absensi aktif!",
+      });
+      await loadPushStatus();
+    } catch {
+      setPushMsg({
+        ok: false,
+        text: "Gagal mengaktifkan push notifikasi. Pastikan aplikasi dibuka via HTTPS.",
+      });
+    } finally {
+      setPushLoading(false);
+    }
+  }
+
+  async function handleDisablePush() {
+    setPushLoading(true);
+    setPushMsg(null);
+    try {
+      let endpoint: string | undefined;
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          endpoint = sub.endpoint;
+          await sub.unsubscribe().catch(() => {});
+        }
+      }
+      await fetch("/api/employee/push-subscription", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint }),
+      });
+      setPushMsg({
+        ok: true,
+        text: "Push notifikasi pada perangkat ini dinonaktifkan.",
+      });
+      await loadPushStatus();
+    } finally {
+      setPushLoading(false);
+    }
+  }
+
+  async function handleTestPush() {
+    setPushLoading(true);
+    setPushMsg(null);
+    try {
+      const res = await fetch("/api/employee/push-subscription", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "test" }),
+      });
+      const json = await res.json();
+      setPushMsg({
+        ok: res.ok,
+        text: json.message || json.error || "Selesai mengirim tes notifikasi.",
+      });
+    } finally {
+      setPushLoading(false);
+    }
+  }
 
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
@@ -314,6 +524,121 @@ export default function MobileProfilePage() {
               {formatWfhDaysLabel(user?.position?.offDays)}
             </span>
           </div>
+        )}
+      </div>
+
+      {/* Aktifkan Push Notifikasi Pengingat Absensi */}
+      <div className="glass-card rounded-3xl p-4 space-y-3 text-xs">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                pushState.subscribed
+                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                  : "bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2]"
+              }`}
+            >
+              {pushState.subscribed ? (
+                <BellRing className="w-4 h-4" />
+              ) : (
+                <BellOff className="w-4 h-4" />
+              )}
+            </span>
+            <div>
+              <h2 className="font-extrabold text-[#0f2a33] text-sm">
+                Notifikasi Pengingat Absen
+              </h2>
+              <p className="text-[11px] text-[#567079] mt-0.5 leading-snug">
+                Pengingat masuk{" "}
+                <strong className="text-[#007c92]">
+                  {pushState.checkInMinutesBefore} menit sebelum jam kerja
+                </strong>
+                {user?.shift &&
+                !(user.position?.name || "").toLowerCase().includes("security")
+                  ? ` (pukul ${subtractMinutesFromTime(
+                      user.shift.startTime,
+                      pushState.checkInMinutesBefore
+                    )} WIB)`
+                  : ""}
+                {pushState.checkOutEnabled
+                  ? pushState.checkOutMinutesBefore > 0
+                    ? ` & pulang ${pushState.checkOutMinutesBefore} menit sebelumnya`
+                    : " & tepat saat jam pulang"
+                  : ""}
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full border shrink-0 ${
+              pushState.permission === "denied"
+                ? "bg-rose-50 text-rose-700 border-rose-200"
+                : pushState.subscribed
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-amber-50 text-amber-700 border-amber-200"
+            }`}
+          >
+            {pushState.permission === "denied"
+              ? "Diblokir"
+              : pushState.subscribed
+                ? "Aktif"
+                : "Belum Aktif"}
+          </span>
+        </div>
+
+        {pushMsg && (
+          <div
+            className={`rounded-xl p-2.5 text-[11px] font-semibold ${
+              pushMsg.ok
+                ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                : "bg-rose-50 text-rose-700 border border-rose-200"
+            }`}
+          >
+            {pushMsg.text}
+          </div>
+        )}
+
+        {!pushState.supported ? (
+          <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-3 text-[11px] text-amber-900 leading-relaxed">
+            Push notifikasi hanya didukung pada aplikasi PWA terinstal melalui
+            HTTPS (Chrome Android atau Safari iOS 16.4+).
+          </div>
+        ) : pushState.permission === "denied" ? (
+          <div className="rounded-2xl bg-rose-50/90 border border-rose-200 p-3 text-[11px] text-rose-800 leading-relaxed">
+            Izin notifikasi sedang diblokir oleh browser/HP Anda. Buka{" "}
+            <strong>Pengaturan Situs &rarr; Notifikasi &rarr; Izinkan</strong>{" "}
+            lalu muat ulang halaman.
+          </div>
+        ) : pushState.subscribed ? (
+          <div className="flex items-center gap-2 pt-0.5">
+            <button
+              type="button"
+              disabled={pushLoading}
+              onClick={handleTestPush}
+              className="flex-1 py-2.5 px-3 rounded-full bg-[#e6f7fa] hover:bg-cyan-100 border border-[#bfeaf2] text-[#006b7f] font-extrabold inline-flex items-center justify-center gap-1.5 transition disabled:opacity-60"
+            >
+              <Send className="w-3.5 h-3.5" />
+              {pushLoading ? "Mengirim..." : "Tes Notifikasi"}
+            </button>
+            <button
+              type="button"
+              disabled={pushLoading}
+              onClick={handleDisablePush}
+              className="py-2.5 px-4 rounded-full bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-[#567079] hover:text-rose-700 font-bold transition disabled:opacity-60"
+            >
+              Matikan
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={pushLoading}
+            onClick={handleEnablePush}
+            className="w-full py-3 px-4 rounded-full bg-[#007c92] hover:bg-[#00687a] active:scale-[0.98] text-white font-extrabold inline-flex items-center justify-center gap-2 shadow-sm shadow-[#007c92]/25 transition disabled:opacity-60"
+          >
+            <BellRing className="w-4 h-4" />
+            {pushLoading ? "Mengaktifkan..." : "Aktifkan Push Notifikasi"}
+          </button>
         )}
       </div>
 

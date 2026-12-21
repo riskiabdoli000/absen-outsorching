@@ -27,6 +27,8 @@ interface EmployeeRow {
   hasBoundDevice?: boolean;
   boundDeviceName?: string | null;
   deviceBoundAt?: string | null;
+  pwaInstalledAt?: string | null;
+  pwaPlatform?: string | null;
   isActive: boolean;
   positionId: number | null;
   siteId: number | null;
@@ -596,24 +598,41 @@ export default function AdminKaryawanPage() {
                       </td>
 
                       <td className="px-4 py-3.5">
-                        {u.hasBoundDevice ? (
-                          <div className="space-y-0.5">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                              <Smartphone className="w-3 h-3" />
-                              Terkunci
-                            </span>
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-1">
+                            {u.hasBoundDevice ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                <Smartphone className="w-3 h-3" />
+                                Terkunci
+                              </span>
+                            ) : (
+                              <span className="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-semibold">
+                                Belum Terikat
+                              </span>
+                            )}
+                            {u.pwaInstalledAt ? (
+                              <span
+                                title={`Dipasang (${u.pwaPlatform || "standalone"})`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] text-[10px] font-extrabold"
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                PWA Terpasang
+                              </span>
+                            ) : (
+                              <span className="inline-block px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
+                                Belum Install
+                              </span>
+                            )}
+                          </div>
+                          {u.hasBoundDevice && (
                             <p
                               title={u.boundDeviceName || ""}
-                              className="text-[10px] text-[#567079] max-w-[150px] truncate"
+                              className="text-[10px] text-[#567079] max-w-[175px] truncate"
                             >
                               {u.boundDeviceName || "Perangkat Terdaftar"}
                             </p>
-                          </div>
-                        ) : (
-                          <span className="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-semibold">
-                            Belum Terikat
-                          </span>
-                        )}
+                          )}
+                        </div>
                       </td>
 
                       <td className="px-3 py-3.5 text-center">

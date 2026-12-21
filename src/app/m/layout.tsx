@@ -14,6 +14,7 @@ import {
   User,
 } from "lucide-react";
 import { getClientDevicePayload } from "@/lib/device";
+import PwaInstallGate from "@/components/PwaInstallGate";
 
 interface DeviceCheckState {
   isDeviceMismatch: boolean;
@@ -172,6 +173,9 @@ export default function MobileLayout({
           )}
           {children}
         </main>
+
+        {/* Blocking Modal Wajib Install Aplikasi PWA (khusus user non-standalone) */}
+        <PwaInstallGate disabled={Boolean(deviceCheck?.isOwnedByOther)} />
 
         {/* Blocking Banner Wajib Logout jika memakai HP Karyawan Lain */}
         {deviceCheck?.isOwnedByOther && (

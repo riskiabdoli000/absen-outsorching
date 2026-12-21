@@ -51,6 +51,8 @@ export async function GET(request: Request) {
       boundDeviceId: true,
       boundDeviceName: true,
       deviceBoundAt: true,
+      pwaInstalledAt: true,
+      pwaPlatform: true,
       isActive: true,
       positionId: true,
       siteId: true,

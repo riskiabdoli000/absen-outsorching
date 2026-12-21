@@ -89,3 +89,114 @@
   background: #cbd5e1;
   border-radius: 9999px;
 }
+
+/* Animasi Menggambar Logo Spiral (Login Loader) */
+@keyframes logoDrawSpiral {
+  0% {
+    stroke-dasharray: 104;
+    stroke-dashoffset: 104;
+    opacity: 0;
+  }
+  2% {
+    opacity: 1;
+  }
+  52% {
+    stroke-dasharray: 104;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  88% {
+    stroke-dasharray: 104;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  97%,
+  100% {
+    stroke-dasharray: 104;
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes logoDrawMainHand {
+  0%,
+  46% {
+    stroke-dasharray: 104;
+    stroke-dashoffset: 104;
+    opacity: 0;
+  }
+  47% {
+    opacity: 1;
+  }
+  74% {
+    stroke-dasharray: 104;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  88% {
+    stroke-dasharray: 104;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  97%,
+  100% {
+    stroke-dasharray: 104;
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes logoDrawShortHand {
+  0%,
+  68% {
+    stroke-dasharray: 104;
+    stroke-dashoffset: 104;
+    opacity: 0;
+  }
+  69% {
+    opacity: 1;
+  }
+  83% {
+    stroke-dasharray: 104;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  88% {
+    stroke-dasharray: 104;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  97%,
+  100% {
+    stroke-dasharray: 104;
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes logoCompletePulse {
+  0%,
+  76%,
+  100% {
+    transform: scale(1);
+  }
+  85% {
+    transform: scale(1.055);
+  }
+}
+
+.animate-logo-spiral {
+  animation: logoDrawSpiral 1800ms cubic-bezier(0.32, 0.04, 0.24, 1) infinite;
+}
+
+.animate-logo-main-hand {
+  animation: logoDrawMainHand 1800ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-logo-short-hand {
+  animation: logoDrawShortHand 1800ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-logo-pulse {
+  animation: logoCompletePulse 1800ms ease-in-out infinite;
+}

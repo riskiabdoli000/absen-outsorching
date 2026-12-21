@@ -1,0 +1,313 @@
+import { prisma } from "@/lib/prisma";
+import { INDONESIA_HOLIDAYS } from "@/lib/holidays";
+import {
+  getTodayDateOnly,
+  getWibDateString,
+  getYesterdayDateOnly,
+  parseDateOnly,
+  toWibShiftedDate,
+} from "@/lib/time";
+import { parseWfhDays } from "@/lib/wfh";
+import {
+  ensureVapidConfigured,
+  getNotificationSettings,
+  sendPushToSubscriptions,
+} from "@/lib/web-push";
+
+const globalForReminder = globalThis as unknown as {
+  __pushReminderInterval?: ReturnType<typeof setInterval>;
+  __pushReminderRunning?: boolean;
+};
+
+function parseTimeToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return 0;
+  return h * 60 + m;
+}
+
+export interface ReminderRunSummary {
+  skipped?: boolean;
+  reason?: string;
+  checkInSent: number;
+  checkOutSent: number;
+  evaluatedUsers: number;
+}
+
+export async function runPushReminderCycle(
+  now: Date = new Date()
+): Promise<ReminderRunSummary> {
+  if (!ensureVapidConfigured()) {
+    return {
+      skipped: true,
+      reason: "VAPID keys belum dikonfigurasi.",
+      checkInSent: 0,
+      checkOutSent: 0,
+      evaluatedUsers: 0,
+    };
+  }
+
+  const setting = await getNotificationSettings();
+  if (!setting.isEnabled) {
+    return {
+      skipped: true,
+      reason: "Pengingat notifikasi dinonaktifkan di Admin.",
+      checkInSent: 0,
+      checkOutSent: 0,
+      evaluatedUsers: 0,
+    };
+  }
+
+  const wib = toWibShiftedDate(now);
+  const currentWibMin = wib.getUTCHours() * 60 + wib.getUTCMinutes();
+  const todayStr = getWibDateString(now);
+  const todayDate = getTodayDateOnly(now);
+  const yesterdayDate = getYesterdayDateOnly(now);
+  const todayDow = parseDateOnly(todayStr).getUTCDay();
+  const isNationalHoliday = Boolean(INDONESIA_HOLIDAYS[todayStr]);
+
+  const users = await prisma.user.findMany({
+    where: {
+      role: "OUTSOURCING",
+      isActive: true,
+      pushSubscriptions: { some: {} },
+    },
+    select: {
+      id: true,
+      name: true,
+      position: {
+        select: {
+          name: true,
+          offDays: true,
+        },
+      },
+      shift: {
+        select: {
+          id: true,
+          name: true,
+          startTime: true,
+          endTime: true,
+          isOvernight: true,
+          lateToleranceMinutes: true,
+        },
+      },
+      pushSubscriptions: {
+        select: {
+          id: true,
+          endpoint: true,
+          p256dh: true,
+          auth: true,
+        },
+      },
+      attendances: {
+        where: {
+          date: {
+            in: [yesterdayDate, todayDate],
+          },
+        },
+        include: {
+          shift: {
+            select: {
+              id: true,
+              name: true,
+              startTime: true,
+              endTime: true,
+              isOvernight: true,
+            },
+          },
+        },
+      },
+      leaveRequests: {
+        where: {
+          status: "APPROVED",
+          startDate: { lte: todayDate },
+          endDate: { gte: todayDate },
+        },
+        select: { id: true },
+      },
+      pushNotificationLogs: {
+        where: {
+          date: {
+            in: [yesterdayDate, todayDate],
+          },
+        },
+        select: {
+          date: true,
+          type: true,
+        },
+      },
+    },
+  });
+
+  let checkInSent = 0;
+  let checkOutSent = 0;
+
+  for (const user of users) {
+    if (user.pushSubscriptions.length === 0) continue;
+
+    const todayAtt = user.attendances.find(
+      (a) => a.date.getTime() === todayDate.getTime()
+    );
+    const yesterdayAtt = user.attendances.find(
+      (a) => a.date.getTime() === yesterdayDate.getTime()
+    );
+    const hasApprovedLeaveToday = user.leaveRequests.length > 0;
+    const positionOffDays = parseWfhDays(user.position?.offDays);
+    const isHolidayToday =
+      isNationalHoliday || positionOffDays.includes(todayDow);
+
+    const hasLog = (targetDate: Date, logType: string) =>
+      user.pushNotificationLogs.some(
+        (l) => l.date.getTime() === targetDate.getTime() && l.type === logType
+      );
+
+    // 1. Pengingat ABSEN MASUK
+    if (!isHolidayToday && !todayAtt && !hasApprovedLeaveToday && user.shift) {
+      const isSecurity = (user.position?.name ?? "")
+        .toLowerCase()
+        .includes("security");
+      const candidateShifts = isSecurity
+        ? [
+            { name: "Security Shift Pagi", startTime: "08:00", tolerance: 30 },
+            { name: "Security Shift Malam", startTime: "20:00", tolerance: 30 },
+          ]
+        : [
+            {
+              name: user.shift.name,
+              startTime: user.shift.startTime,
+              tolerance: user.shift.lateToleranceMinutes,
+            },
+          ];
+
+      if (!hasLog(todayDate, "CHECK_IN_REMINDER")) {
+        const matchedShift = candidateShifts.find((s) => {
+          const startMin = parseTimeToMinutes(s.startTime);
+          const targetMin = startMin - setting.checkInMinutesBefore;
+          return (
+            currentWibMin >= targetMin &&
+            currentWibMin <= startMin + s.tolerance
+          );
+        });
+
+        if (matchedShift) {
+          const leadText =
+            setting.checkInMinutesBefore > 0
+              ? `${setting.checkInMinutesBefore} menit lagi`
+              : "sekarang";
+          const res = await sendPushToSubscriptions(user.pushSubscriptions, {
+            title: "Pengingat Absen Masuk — BBPOM Palembang",
+            body: `Halo ${user.name}, ${matchedShift.name} dimulai pukul ${matchedShift.startTime} WIB (${leadText}). Segera lakukan absen masuk.`,
+            url: "/m/absen",
+            tag: `checkin-${todayStr}`,
+          });
+
+          if (res.sent > 0) {
+            await prisma.pushNotificationLog
+              .create({
+                data: {
+                  userId: user.id,
+                  date: todayDate,
+                  type: "CHECK_IN_REMINDER",
+                },
+              })
+              .catch(() => {});
+            checkInSent++;
+          }
+        }
+      }
+    }
+
+    // 2. Pengingat ABSEN PULANG (jika sudah check-in namun belum check-out)
+    if (setting.checkOutEnabled) {
+      const openToday =
+        todayAtt &&
+        todayAtt.checkInTime &&
+        !todayAtt.checkOutTime &&
+        (todayAtt.status === "HADIR" || todayAtt.status === "TERLAMBAT")
+          ? todayAtt
+          : null;
+      const openYesterdayOvernight =
+        !openToday &&
+        yesterdayAtt &&
+        yesterdayAtt.shift?.isOvernight &&
+        yesterdayAtt.checkInTime &&
+        !yesterdayAtt.checkOutTime &&
+        (yesterdayAtt.status === "HADIR" ||
+          yesterdayAtt.status === "TERLAMBAT")
+          ? yesterdayAtt
+          : null;
+
+      const openAtt = openToday || openYesterdayOvernight;
+      const activeShift = openAtt?.shift ?? user.shift;
+
+      if (openAtt && activeShift) {
+        const shouldCheckNow =
+          openAtt === openYesterdayOvernight || !activeShift.isOvernight;
+
+        if (shouldCheckNow && !hasLog(openAtt.date, "CHECK_OUT_REMINDER")) {
+          const endMin = parseTimeToMinutes(activeShift.endTime);
+          const targetOutMin = Math.max(
+            0,
+            endMin - setting.checkOutMinutesBefore
+          );
+
+          if (currentWibMin >= targetOutMin && currentWibMin <= endMin + 45) {
+            const outText =
+              setting.checkOutMinutesBefore > 0
+                ? `${setting.checkOutMinutesBefore} menit lagi jam pulang (${activeShift.endTime} WIB)`
+                : `jam pulang (${activeShift.endTime} WIB) telah tiba`;
+            const res = await sendPushToSubscriptions(user.pushSubscriptions, {
+              title: "Pengingat Absen Pulang — BBPOM Palembang",
+              body: `Halo ${user.name}, ${outText}. Jangan lupa melakukan absen pulang.`,
+              url: "/m/absen",
+              tag: `checkout-${openAtt.date.toISOString().slice(0, 10)}`,
+            });
+
+            if (res.sent > 0) {
+              await prisma.pushNotificationLog
+                .create({
+                  data: {
+                    userId: user.id,
+                    date: openAtt.date,
+                    type: "CHECK_OUT_REMINDER",
+                  },
+                })
+                .catch(() => {});
+              checkOutSent++;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    checkInSent,
+    checkOutSent,
+    evaluatedUsers: users.length,
+  };
+}
+
+export function startPushReminderScheduler() {
+  if (globalForReminder.__pushReminderInterval) return;
+
+  const tick = async () => {
+    if (globalForReminder.__pushReminderRunning) return;
+    globalForReminder.__pushReminderRunning = true;
+    try {
+      await runPushReminderCycle();
+    } catch (err) {
+      console.error("Push reminder scheduler error:", err);
+    } finally {
+      globalForReminder.__pushReminderRunning = false;
+    }
+  };
+
+  // Cek awal 8 detik setelah server siap, lalu setiap 60 detik
+  setTimeout(() => {
+    tick().catch(() => {});
+  }, 8000);
+
+  globalForReminder.__pushReminderInterval = setInterval(() => {
+    tick().catch(() => {});
+  }, 60 * 1000);
+}

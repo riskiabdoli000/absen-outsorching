@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { getClientDevicePayload } from "@/lib/device";
+import LogoDrawLoader from "@/components/LogoDrawLoader";
 
 const TEST_ACCOUNTS = [
   {
@@ -78,6 +79,9 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingStage, setLoadingStage] = useState<"verifying" | "redirecting">(
+    "verifying"
+  );
   const [error, setError] = useState<string | null>(null);
   const [showHelper, setShowHelper] = useState(false);
 
@@ -105,7 +109,9 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setLoadingStage("verifying");
     setLoading(true);
+    const startedAt = Date.now();
 
     try {
       const device = await getClientDevicePayload();
@@ -120,6 +126,15 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
         setError(data.error || "Login gagal.");
         setLoading(false);
         return;
+      }
+
+      setLoadingStage("redirecting");
+      const elapsed = Date.now() - startedAt;
+      const minAnimMs = 1550;
+      if (elapsed < minAnimMs) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, minAnimMs - elapsed)
+        );
       }
 
       if (data.user.role === "ADMIN") {
@@ -146,10 +161,34 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
     <div className="h-dvh w-full overflow-hidden overscroll-none bg-[#dff2f7] flex items-center justify-center sm:p-4">
       {/* Mobile-first App Frame (Locked inside viewport, zero outer scroll) */}
       <div className="w-full max-w-[430px] h-full sm:h-[min(760px,calc(100dvh-2rem))] bg-[#f3fafc] sm:rounded-[2.5rem] shadow-2xl shadow-[#007c92]/15 overflow-hidden flex flex-col relative border border-white/80">
-        {/* Top Hero Image Section (Smooth percentage height transition, zero text reflow) */}
+        {/* Overlay Animasi Loading Logo Saat Login */}
+        {loading && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="absolute inset-0 z-50 bg-[#f3fafc]/88 backdrop-blur-md flex items-center justify-center p-6 animate-admin-up"
+          >
+            <div className="w-full max-w-[290px] rounded-[2rem] bg-white/85 border border-[#bfeaf2] shadow-xl shadow-[#007c92]/15 px-6 py-8">
+              <LogoDrawLoader
+                size={118}
+                label={
+                  loadingStage === "redirecting"
+                    ? "Login Berhasil!"
+                    : "Memverifikasi Akun..."
+                }
+                sublabel={
+                  loadingStage === "redirecting"
+                    ? "Membuka aplikasi absensi..."
+                    : "Menyiapkan perangkat & jadwal kerja"
+                }
+              />
+            </div>
+          </div>
+        )}
+                {/* Top Hero Image Section (Smooth percentage height transition, zero text reflow) */}
         <div
           className={`relative bg-slate-900 flex flex-col items-center justify-center px-6 shrink-0 transition-[height] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            isLogin ? "h-[28%]" : "h-[54%]"
+            isLogin ? "h-[26%]" : "h-[45%]"
           }`}
         >
           <img
@@ -159,7 +198,7 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
               isLogin ? "scale-105" : "scale-100"
             }`}
           />
-          <div className="absolute inset-0 bg-black/30" />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-black/25 to-black/55" />
 
           {/* Top Bar Back Button */}
           <div
@@ -179,20 +218,12 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
             </button>
           </div>
 
-          {/* Shared Center Logo & Brand (GPU transform scale only — rock solid) */}
+          {/* Shared Center Brand (GPU transform scale only — rock solid) */}
           <div
             className={`relative z-10 flex flex-col items-center text-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              isLogin ? "scale-[0.82] translate-y-1" : "scale-100 -translate-y-2"
+              isLogin ? "scale-[0.86] translate-y-2" : "scale-100 translate-y-8"
             }`}
           >
-            <div className="w-20 h-20 rounded-full bg-white shadow-xl flex items-center justify-center p-2.5 border-4 border-white/40 mb-3 overflow-hidden">
-              <img
-                src="/assets/logo-bpom.png"
-                alt="Logo Badan POM"
-                className="w-full h-full object-contain"
-              />
-            </div>
-
             <h2 className="text-xl font-extrabold text-white tracking-wider drop-shadow-md uppercase">
               BBPOM PALEMBANG
             </h2>
@@ -243,10 +274,17 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
               }`}
             >
               <div>
+                <div className="w-[90px] h-[90px] p-2 mx-auto mb-3 overflow-hidden flex items-center justify-center">
+                  <img
+                    src="/assets/logo-bpom.png"
+                    alt="Logo Badan POM"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
                 <h1 className="text-3xl font-extrabold tracking-tight text-[#0f2a33]">
                   WELCOME
                 </h1>
-                <p className="text-sm text-[#567079] mt-2.5 leading-relaxed max-w-[290px] mx-auto">
+                <p className="text-sm text-[#567079] mt-2 leading-relaxed max-w-[290px] mx-auto">
                   Catat kehadiran lebih mudah dan akurat
                   <br />
                   <span className="font-semibold text-[#007c92]">
@@ -255,7 +293,7 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
                   &bull; BBPOM Palembang
                 </p>
 
-                <div className="mt-7 space-y-3 max-w-[280px] mx-auto">
+                <div className="mt-5 space-y-2.5 max-w-[280px] mx-auto">
                   <button
                     type="button"
                     onClick={() => switchMode("login")}
