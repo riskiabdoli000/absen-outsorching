@@ -133,6 +133,7 @@ export default function AdminAbsensiPage() {
   const [mCheckOut, setMCheckOut] = useState("16:30");
   const [mNotes, setMNotes] = useState("");
   const [savingManual, setSavingManual] = useState(false);
+  const [manualError, setManualError] = useState<string | null>(null);
 
   // Info kandidat ALPHA pada filter Status = ALPHA (mis. shift hari ini belum selesai)
   const [markingAlpha, setMarkingAlpha] = useState(false);
@@ -269,12 +270,24 @@ export default function AdminAbsensiPage() {
     e.preventDefault();
     if (!mUserId) return;
     setSavingManual(true);
+    setManualError(null);
     try {
       const isPresentStatus = mStatus === "HADIR" || mStatus === "TERLAMBAT";
       const checkInIso =
         isPresentStatus && mCheckIn ? `${mDate}T${mCheckIn}:00+07:00` : null;
-      const checkOutIso =
-        isPresentStatus && mCheckOut ? `${mDate}T${mCheckOut}:00+07:00` : null;
+
+      let checkOutIso: string | null = null;
+      if (isPresentStatus && mCheckOut) {
+        let outDateStr = mDate;
+        // Jika jam pulang lebih awal dari jam masuk (shift malam), tanggal pulang adalah H+1
+        if (mCheckIn && mCheckOut < mCheckIn) {
+          const base = new Date(`${mDate}T00:00:00Z`);
+          base.setUTCDate(base.getUTCDate() + 1);
+          outDateStr = base.toISOString().slice(0, 10);
+        }
+        checkOutIso = `${outDateStr}T${mCheckOut}:00+07:00`;
+      }
+
       const res = await fetch("/api/admin/attendances", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -287,11 +300,17 @@ export default function AdminAbsensiPage() {
           notes: mNotes || "Input manual oleh Admin",
         }),
       });
-      if (res.ok) {
-        setShowManual(false);
-        setMNotes("");
-        loadData(true);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setManualError(json.error || "Gagal menyimpan absensi manual.");
+        return;
       }
+      setShowManual(false);
+      setMNotes("");
+      setManualError(null);
+      loadData(true);
+    } catch {
+      setManualError("Koneksi terputus saat menyimpan absensi manual.");
     } finally {
       setSavingManual(false);
     }
@@ -1122,12 +1141,21 @@ export default function AdminAbsensiPage() {
               </h2>
               <button
                 type="button"
-                onClick={() => setShowManual(false)}
+                onClick={() => {
+                  setShowManual(false);
+                  setManualError(null);
+                }}
                 className="p-2 rounded-full bg-white text-[#567079] hover:bg-[#e6f7fa] border border-[#bfeaf2]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {manualError && (
+              <div className="rounded-2xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+                {manualError}
+              </div>
+            )}
 
             <div className="space-y-3 text-xs">
               <div>

@@ -11,7 +11,7 @@ import {
   formatDuration,
   formatTimeWib,
   getWibDateString,
-  parseDateOnly,
+  parseValidDateOnly,
 } from "@/lib/time";
 import {
   applyExcelKopSurat,
@@ -104,19 +104,64 @@ export async function GET(request: Request) {
     );
   }
 
+  const startDate = parseValidDateOnly(startDateStr);
+  const endDate = parseValidDateOnly(endDateStr);
+  if (!startDate || !endDate) {
+    return NextResponse.json(
+      { error: "Format tanggal ekspor tidak valid (YYYY-MM-DD)." },
+      { status: 400 }
+    );
+  }
+  if (endDate < startDate) {
+    return NextResponse.json(
+      { error: "Tanggal akhir tidak boleh lebih awal dari tanggal mulai." },
+      { status: 400 }
+    );
+  }
+
+  let parsedSiteId: number | null = null;
+  if (siteId && siteId !== "all") {
+    parsedSiteId = Number(siteId);
+    if (!Number.isInteger(parsedSiteId) || parsedSiteId <= 0) {
+      return NextResponse.json(
+        { error: "Filter lokasi tidak valid." },
+        { status: 400 }
+      );
+    }
+  }
+
+  let parsedPositionId: number | null = null;
+  if (positionId && positionId !== "all") {
+    parsedPositionId = Number(positionId);
+    if (!Number.isInteger(parsedPositionId) || parsedPositionId <= 0) {
+      return NextResponse.json(
+        { error: "Filter jabatan tidak valid." },
+        { status: 400 }
+      );
+    }
+  }
+
+  const validStatuses = Object.values(AttendanceStatus) as string[];
+  if (status && status !== "all" && !validStatuses.includes(status)) {
+    return NextResponse.json(
+      { error: "Filter status absensi tidak valid." },
+      { status: 400 }
+    );
+  }
+
   const where: Prisma.AttendanceWhereInput = {
     date: {
-      gte: parseDateOnly(startDateStr),
-      lte: parseDateOnly(endDateStr),
+      gte: startDate,
+      lte: endDate,
     },
   };
 
-  if (siteId && siteId !== "all") where.siteId = Number(siteId);
+  if (parsedSiteId !== null) where.siteId = parsedSiteId;
   if (status && status !== "all") where.status = status as AttendanceStatus;
 
   const userFilter: Prisma.UserWhereInput = {};
-  if (positionId && positionId !== "all") {
-    userFilter.positionId = Number(positionId);
+  if (parsedPositionId !== null) {
+    userFilter.positionId = parsedPositionId;
   }
   if (search) {
     userFilter.OR = [
@@ -145,9 +190,9 @@ export async function GET(request: Request) {
       },
       orderBy: [{ date: "desc" }, { checkInTime: "desc" }],
     }),
-    positionId && positionId !== "all"
+    parsedPositionId !== null
       ? prisma.position.findUnique({
-          where: { id: Number(positionId) },
+          where: { id: parsedPositionId },
           select: { name: true },
         })
       : null,
@@ -344,6 +389,10 @@ export async function GET(request: Request) {
           else if (val === "TERLAMBAT") data.cell.styles.textColor = [180, 83, 9];
           else if (val === "IZIN" || val === "SAKIT" || val === "CUTI") {
             data.cell.styles.textColor = [3, 105, 161];
+          } else if (val === "LIBUR") {
+            data.cell.styles.textColor = [190, 18, 60];
+          } else if (val === "ALPHA") {
+            data.cell.styles.textColor = [100, 116, 139];
           }
         }
       },

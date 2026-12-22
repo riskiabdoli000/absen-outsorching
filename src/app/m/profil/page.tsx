@@ -253,16 +253,30 @@ export default function MobileProfilePage() {
           await sub.unsubscribe().catch(() => {});
         }
       }
-      await fetch("/api/employee/push-subscription", {
+      const res = await fetch("/api/employee/push-subscription", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ endpoint }),
       });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPushMsg({
+          ok: false,
+          text: json.error || "Gagal menonaktifkan notifikasi.",
+        });
+        return;
+      }
       setPushMsg({
         ok: true,
-        text: "Push notifikasi pada perangkat ini dinonaktifkan.",
+        text:
+          json.message || "Push notifikasi pada perangkat ini dinonaktifkan.",
       });
       await loadPushStatus();
+    } catch {
+      setPushMsg({
+        ok: false,
+        text: "Koneksi gagal saat menonaktifkan notifikasi.",
+      });
     } finally {
       setPushLoading(false);
     }
@@ -270,15 +284,24 @@ export default function MobileProfilePage() {
 
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
-    setSavingPw(true);
     setPwMsg(null);
+
+    if (newPassword.length < 6) {
+      setPwMsg({
+        ok: false,
+        text: "Kata sandi baru minimal 6 karakter.",
+      });
+      return;
+    }
+
+    setSavingPw(true);
     try {
       const res = await fetch("/api/auth/change-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ currentPassword, newPassword }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setPwMsg({ ok: false, text: json.error || "Gagal ubah sandi." });
       } else {
@@ -286,6 +309,11 @@ export default function MobileProfilePage() {
         setCurrentPassword("");
         setNewPassword("");
       }
+    } catch {
+      setPwMsg({
+        ok: false,
+        text: "Terjadi kesalahan jaringan. Coba lagi.",
+      });
     } finally {
       setSavingPw(false);
     }

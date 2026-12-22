@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { getSession, shouldUseSecureCookie } from "@/lib/auth";
 import {
   DEVICE_COOKIE_NAME,
   evaluateAndBindEmployeeDevice,
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
         sameSite: "lax",
         path: "/",
         maxAge: 60 * 60 * 24 * 365,
-        secure: process.env.NODE_ENV === "production",
+        secure: shouldUseSecureCookie(request),
       });
     }
 

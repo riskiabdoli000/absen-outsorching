@@ -25,13 +25,57 @@ export async function GET(request: Request) {
   const status = searchParams.get("status");
   const search = searchParams.get("search")?.trim() ?? "";
 
+  const startDate = parseValidDateOnly(startDateStr);
+  const endDate = parseValidDateOnly(endDateStr);
+  if (!startDate || !endDate) {
+    return NextResponse.json(
+      { error: "Format tanggal mulai/sampai tidak valid (YYYY-MM-DD)." },
+      { status: 400 }
+    );
+  }
+  if (endDate < startDate) {
+    return NextResponse.json(
+      { error: "Tanggal akhir tidak boleh lebih awal dari tanggal mulai." },
+      { status: 400 }
+    );
+  }
+
+  let parsedSiteId: number | null = null;
+  if (siteId && siteId !== "all") {
+    parsedSiteId = Number(siteId);
+    if (!Number.isInteger(parsedSiteId) || parsedSiteId <= 0) {
+      return NextResponse.json(
+        { error: "Filter lokasi tidak valid." },
+        { status: 400 }
+      );
+    }
+  }
+
+  let parsedPositionId: number | null = null;
+  if (positionId && positionId !== "all") {
+    parsedPositionId = Number(positionId);
+    if (!Number.isInteger(parsedPositionId) || parsedPositionId <= 0) {
+      return NextResponse.json(
+        { error: "Filter jabatan tidak valid." },
+        { status: 400 }
+      );
+    }
+  }
+
+  const validStatuses = Object.values(AttendanceStatus) as string[];
+  if (status && status !== "all" && !validStatuses.includes(status)) {
+    return NextResponse.json(
+      { error: "Filter status absensi tidak valid." },
+      { status: 400 }
+    );
+  }
+
   // Jika filter Status = ALPHA dipilih, sinkronkan rentang tanggal yang difilter (shift selesai, non-libur)
   if (status === "ALPHA") {
     await processAlphaForRange({
       startDateStr,
       endDateStr,
-      positionId:
-        positionId && positionId !== "all" ? Number(positionId) : null,
+      positionId: parsedPositionId,
       onlyFinishedShifts: true,
       dryRun: false,
       isManual: false,
@@ -46,21 +90,21 @@ export async function GET(request: Request) {
 
   const where: Prisma.AttendanceWhereInput = {
     date: {
-      gte: parseDateOnly(startDateStr),
-      lte: parseDateOnly(endDateStr),
+      gte: startDate,
+      lte: endDate,
     },
   };
 
-  if (siteId && siteId !== "all") {
-    where.siteId = Number(siteId);
+  if (parsedSiteId !== null) {
+    where.siteId = parsedSiteId;
   }
   if (status && status !== "all") {
     where.status = status as AttendanceStatus;
   }
 
   const userFilter: Prisma.UserWhereInput = {};
-  if (positionId && positionId !== "all") {
-    userFilter.positionId = Number(positionId);
+  if (parsedPositionId !== null) {
+    userFilter.positionId = parsedPositionId;
   }
   if (search) {
     userFilter.OR = [

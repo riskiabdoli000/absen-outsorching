@@ -19,10 +19,24 @@ export async function GET(request: Request) {
   };
 
   if (positionId && positionId !== "all") {
-    where.positionId = Number(positionId);
+    const pid = Number(positionId);
+    if (!Number.isInteger(pid) || pid <= 0) {
+      return NextResponse.json(
+        { error: "Filter jabatan tidak valid." },
+        { status: 400 }
+      );
+    }
+    where.positionId = pid;
   }
   if (siteId && siteId !== "all") {
-    where.siteId = Number(siteId);
+    const sid = Number(siteId);
+    if (!Number.isInteger(sid) || sid <= 0) {
+      return NextResponse.json(
+        { error: "Filter lokasi tidak valid." },
+        { status: 400 }
+      );
+    }
+    where.siteId = sid;
   }
   if (status === "active") {
     where.isActive = true;
