@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-guard";
 import { processAlphaForRange } from "@/lib/auto-alpha";
-import { getWibDateString } from "@/lib/time";
+import { getWibDateString, parseValidDateOnly } from "@/lib/time";
 
 export async function GET(request: Request) {
   const auth = await requireAdmin();
@@ -12,8 +12,33 @@ export async function GET(request: Request) {
   const startDateStr = searchParams.get("startDate") || today;
   const endDateStr = searchParams.get("endDate") || startDateStr;
   const positionIdRaw = searchParams.get("positionId");
-  const positionId =
-    positionIdRaw && positionIdRaw !== "all" ? Number(positionIdRaw) : null;
+
+  const startDate = parseValidDateOnly(startDateStr);
+  const endDate = parseValidDateOnly(endDateStr);
+  if (!startDate || !endDate) {
+    return NextResponse.json(
+      { error: "Format tanggal harus YYYY-MM-DD." },
+      { status: 400 }
+    );
+  }
+  if (endDate < startDate) {
+    return NextResponse.json(
+      { error: "Tanggal akhir tidak boleh lebih awal dari tanggal mulai." },
+      { status: 400 }
+    );
+  }
+
+  let positionId: number | null = null;
+  if (positionIdRaw && positionIdRaw !== "all") {
+    positionId = Number(positionIdRaw);
+    if (!Number.isInteger(positionId) || positionId <= 0) {
+      return NextResponse.json(
+        { error: "Filter jabatan tidak valid." },
+        { status: 400 }
+      );
+    }
+  }
+
   const onlyFinishedShifts = searchParams.get("onlyFinished") === "true";
 
   const preview = await processAlphaForRange({
@@ -37,18 +62,29 @@ export async function POST(request: Request) {
     const today = getWibDateString(new Date());
     const startDateStr = String(body.startDate || today);
     const endDateStr = String(body.endDate || startDateStr);
-    const positionId =
-      body.positionId && body.positionId !== "all"
-        ? Number(body.positionId)
-        : null;
+    let positionId: number | null = null;
+    if (body.positionId && body.positionId !== "all") {
+      positionId = Number(body.positionId);
+      if (!Number.isInteger(positionId) || positionId <= 0) {
+        return NextResponse.json(
+          { error: "Filter jabatan tidak valid." },
+          { status: 400 }
+        );
+      }
+    }
     const onlyFinishedShifts = Boolean(body.onlyFinishedShifts);
 
-    if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(startDateStr) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(endDateStr)
-    ) {
+    const startDate = parseValidDateOnly(startDateStr);
+    const endDate = parseValidDateOnly(endDateStr);
+    if (!startDate || !endDate) {
       return NextResponse.json(
-        { error: "Format tanggal harus YYYY-MM-DD." },
+        { error: "Format tanggal tidak valid (YYYY-MM-DD)." },
+        { status: 400 }
+      );
+    }
+    if (endDate < startDate) {
+      return NextResponse.json(
+        { error: "Tanggal akhir tidak boleh lebih awal dari tanggal mulai." },
         { status: 400 }
       );
     }

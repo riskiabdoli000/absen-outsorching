@@ -15,11 +15,19 @@ async function handleTrigger(request: NextRequest) {
     }
   }
 
-  const summary = await runPushReminderCycle(new Date());
-  return NextResponse.json({
-    ok: true,
-    ...summary,
-  });
+  try {
+    const summary = await runPushReminderCycle(new Date());
+    return NextResponse.json({
+      ok: true,
+      ...summary,
+    });
+  } catch (error) {
+    console.error("Cron push reminder error:", error);
+    return NextResponse.json(
+      { ok: false, error: "Gagal menjalankan pengingat push notifikasi." },
+      { status: 500 }
+    );
+  }
 }
 
 export async function GET(request: NextRequest) {

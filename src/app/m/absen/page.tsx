@@ -208,7 +208,7 @@ export default function MobileAbsenPage() {
           const pendingCheckOut = Boolean(att?.checkInTime && !att?.checkOutTime);
           const alreadyDone = Boolean(att?.checkInTime && att?.checkOutTime);
           const onLeave =
-            att && ["IZIN", "SAKIT", "CUTI"].includes(att.status);
+            att && ["IZIN", "SAKIT", "CUTI", "LIBUR"].includes(att.status);
           if (pendingCheckOut && att?.isWfh) {
             setWorkMode("WFH");
           }

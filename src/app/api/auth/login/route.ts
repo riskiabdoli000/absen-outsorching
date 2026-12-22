@@ -11,6 +11,13 @@ import {
   evaluateAndBindEmployeeDevice,
   extractDeviceInfo,
 } from "@/lib/device-server";
+import {
+  checkLoginRateLimit,
+  clearLoginFailures,
+  extractClientIp,
+  formatRetryWaitId,
+  recordLoginFailure,
+} from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,6 +34,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const clientIp = extractClientIp(request.headers);
+    const rateCheck = checkLoginRateLimit(clientIp, identifier);
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: `Terlalu banyak percobaan login gagal. Silakan coba lagi dalam ${formatRetryWaitId(
+            rateCheck.retryAfterSeconds
+          )}.`,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateCheck.retryAfterSeconds) },
+        }
+      );
+    }
+
     const user = await prisma.user.findFirst({
       where: {
         OR: [{ nik: identifier }, { email: identifier.toLowerCase() }],
@@ -39,6 +62,20 @@ export async function POST(request: NextRequest) {
     });
 
     if (!user) {
+      const failRes = recordLoginFailure(clientIp, identifier);
+      if (failRes.blocked) {
+        return NextResponse.json(
+          {
+            error: `Terlalu banyak percobaan login gagal. Silakan coba lagi dalam ${formatRetryWaitId(
+              failRes.retryAfterSeconds
+            )}.`,
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(failRes.retryAfterSeconds) },
+          }
+        );
+      }
       return NextResponse.json(
         { error: "NIK/Email atau kata sandi tidak sesuai." },
         { status: 401 }
@@ -54,11 +91,27 @@ export async function POST(request: NextRequest) {
 
     const isValid = await bcrypt.compare(password, user.passwordHash);
     if (!isValid) {
+      const failRes = recordLoginFailure(clientIp, identifier);
+      if (failRes.blocked) {
+        return NextResponse.json(
+          {
+            error: `Terlalu banyak percobaan login gagal. Silakan coba lagi dalam ${formatRetryWaitId(
+              failRes.retryAfterSeconds
+            )}.`,
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(failRes.retryAfterSeconds) },
+          }
+        );
+      }
       return NextResponse.json(
         { error: "NIK/Email atau kata sandi tidak sesuai." },
         { status: 401 }
       );
     }
+
+    clearLoginFailures(clientIp, identifier);
 
     const deviceEval = await evaluateAndBindEmployeeDevice({
       userId: user.id,

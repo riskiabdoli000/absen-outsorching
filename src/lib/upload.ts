@@ -36,6 +36,20 @@ function isWebpBuffer(buf: Buffer): boolean {
   );
 }
 
+function webpSupportsTransparency(buf: Buffer): boolean {
+  if (buf.byteLength < 21) return false;
+  const chunkFourCC = buf.subarray(12, 16).toString("ascii");
+  if (chunkFourCC === "VP8X") {
+    // Byte 20 bit 4 (0x10) menandakan flag alpha pada VP8X
+    if ((buf[20] & 0x10) !== 0) return true;
+  }
+  if (chunkFourCC === "VP8L" && buf.byteLength >= 25) {
+    // Bit 28 (byte 24 bit 4 / 0x10) adalah alpha_is_used pada VP8L lossless
+    if ((buf[24] & 0x10) !== 0) return true;
+  }
+  return buf.includes(Buffer.from("ALPH", "ascii"));
+}
+
 function isJpegBuffer(buf: Buffer): boolean {
   if (buf.byteLength < 3) return false;
   return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
@@ -118,8 +132,15 @@ export async function saveAvatarFile(
         "Gambar PNG belum memiliki kanal transparansi. Pastikan latar belakang gambar transparan."
       );
     }
-  } else if (!isWebpBuffer(buffer)) {
-    throw new Error("File WebP tidak valid.");
+  } else {
+    if (!isWebpBuffer(buffer)) {
+      throw new Error("File WebP tidak valid.");
+    }
+    if (!webpSupportsTransparency(buffer)) {
+      throw new Error(
+        "Gambar WebP belum memiliki kanal transparansi. Pastikan latar belakang gambar transparan."
+      );
+    }
   }
 
   const targetDir = path.join(UPLOAD_ROOT, "avatars");
