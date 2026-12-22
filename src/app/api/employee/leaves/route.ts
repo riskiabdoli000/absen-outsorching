@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { parseDateOnly } from "@/lib/time";
-import { saveUploadedFile } from "@/lib/upload";
+import { parseValidDateOnly } from "@/lib/time";
+import { deleteUploadedFile, saveUploadedFile } from "@/lib/upload";
 
 export async function GET() {
   const session = await getSession();
@@ -49,8 +49,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const startDate = parseDateOnly(startDateStr);
-    const endDate = parseDateOnly(endDateStr);
+    const startDate = parseValidDateOnly(startDateStr);
+    const endDate = parseValidDateOnly(endDateStr);
+    if (!startDate || !endDate) {
+      return NextResponse.json(
+        { error: "Format tanggal mulai atau tanggal selesai tidak valid." },
+        { status: 400 }
+      );
+    }
     if (endDate < startDate) {
       return NextResponse.json(
         { error: "Tanggal selesai tidak boleh lebih awal dari tanggal mulai." },
@@ -67,16 +73,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const created = await prisma.leaveRequest.create({
-      data: {
-        userId: session.userId,
-        type,
-        startDate,
-        endDate,
-        reason,
-        attachmentUrl,
-      },
-    });
+    let created;
+    try {
+      created = await prisma.leaveRequest.create({
+        data: {
+          userId: session.userId,
+          type,
+          startDate,
+          endDate,
+          reason,
+          attachmentUrl,
+        },
+      });
+    } catch (dbErr) {
+      await deleteUploadedFile(attachmentUrl);
+      throw dbErr;
+    }
 
     return NextResponse.json({
       success: true,

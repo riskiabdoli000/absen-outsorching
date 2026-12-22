@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { getBrandingSettings } from "@/lib/branding";
 import AuthFlowScreen from "@/components/AuthFlowScreen";
+
+export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const session = await getSession();
@@ -11,5 +14,12 @@ export default async function HomePage() {
     redirect("/m");
   }
 
-  return <AuthFlowScreen initialMode="welcome" />;
+  const branding = await getBrandingSettings();
+
+  return (
+    <AuthFlowScreen
+      initialMode="welcome"
+      bannerUrl={branding.authBannerUrl}
+    />
+  );
 }

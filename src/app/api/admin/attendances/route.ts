@@ -1,12 +1,20 @@
 import { NextResponse } from "next/server";
 import { AttendanceStatus, Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/admin-guard";
+import { ensureAutoAlphaSynced, processAlphaForRange } from "@/lib/auto-alpha";
 import { prisma } from "@/lib/prisma";
-import { getWibDateString, parseDateOnly } from "@/lib/time";
+import {
+  getWibDateString,
+  parseDateOnly,
+  parseValidDateOnly,
+  parseValidDateTime,
+} from "@/lib/time";
 
 export async function GET(request: Request) {
   const auth = await requireAdmin();
   if (auth.errorResponse) return auth.errorResponse;
+
+  await ensureAutoAlphaSynced();
 
   const { searchParams } = new URL(request.url);
   const startDateStr =
@@ -16,6 +24,25 @@ export async function GET(request: Request) {
   const positionId = searchParams.get("positionId");
   const status = searchParams.get("status");
   const search = searchParams.get("search")?.trim() ?? "";
+
+  // Jika filter Status = ALPHA dipilih, sinkronkan rentang tanggal yang difilter (shift selesai, non-libur)
+  if (status === "ALPHA") {
+    await processAlphaForRange({
+      startDateStr,
+      endDateStr,
+      positionId:
+        positionId && positionId !== "all" ? Number(positionId) : null,
+      onlyFinishedShifts: true,
+      dryRun: false,
+      isManual: false,
+    });
+  }
+  const exportAll = searchParams.get("all") === "true";
+  const rawPage = Number(searchParams.get("page") ?? 1);
+  const rawLimit = Number(searchParams.get("limit") ?? 18);
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(100, Math.max(1, Math.floor(rawLimit)))
+    : 18;
 
   const where: Prisma.AttendanceWhereInput = {
     date: {
@@ -45,6 +72,32 @@ export async function GET(request: Request) {
     where.user = userFilter;
   }
 
+  const [totalCount, groupedStatus, dinasCount, deviceMismatchCount] =
+    await Promise.all([
+      prisma.attendance.count({ where }),
+      prisma.attendance.groupBy({
+        by: ["status"],
+        where,
+        _count: { _all: true },
+      }),
+      prisma.attendance.count({
+        where: {
+          ...where,
+          isOutsideRadius: true,
+          isWfh: false,
+          status: { in: ["HADIR", "TERLAMBAT"] },
+        },
+      }),
+      prisma.attendance.count({
+        where: { ...where, isDeviceMismatch: true },
+      }),
+    ]);
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / limit));
+  const page = Number.isFinite(rawPage)
+    ? Math.min(totalPages, Math.max(1, Math.floor(rawPage)))
+    : 1;
+
   const attendances = await prisma.attendance.findMany({
     where,
     include: {
@@ -56,13 +109,39 @@ export async function GET(request: Request) {
           position: { select: { id: true, name: true } },
         },
       },
+      deviceOwner: {
+        select: { id: true, nik: true, name: true },
+      },
       site: { select: { id: true, name: true } },
       shift: { select: { id: true, name: true, startTime: true, endTime: true } },
     },
     orderBy: [{ date: "desc" }, { checkInTime: "desc" }],
+    ...(exportAll ? {} : { skip: (page - 1) * limit, take: limit }),
   });
 
-  return NextResponse.json({ attendances });
+  let hadirCount = 0;
+  let terlambatCount = 0;
+  for (const g of groupedStatus) {
+    if (g.status === "HADIR") hadirCount = g._count._all;
+    else if (g.status === "TERLAMBAT") terlambatCount = g._count._all;
+  }
+
+  return NextResponse.json({
+    attendances,
+    pagination: {
+      page,
+      limit,
+      totalCount,
+      totalPages,
+    },
+    summary: {
+      total: totalCount,
+      hadir: hadirCount,
+      terlambat: terlambatCount,
+      dinas: dinasCount,
+      deviceMismatch: deviceMismatchCount,
+    },
+  });
 }
 
 export async function POST(request: Request) {
@@ -72,15 +151,51 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const userId = Number(body.userId);
-    const dateStr = String(body.date ?? "");
-    const status = (body.status ?? "HADIR") as AttendanceStatus;
+    const dateStr = String(body.date ?? "").trim();
+    const rawStatus = body.status ?? "HADIR";
+    const validStatuses = Object.values(AttendanceStatus) as string[];
+    if (typeof rawStatus !== "string" || !validStatuses.includes(rawStatus)) {
+      return NextResponse.json(
+        { error: "Status absensi tidak valid." },
+        { status: 400 }
+      );
+    }
+    const status = rawStatus as AttendanceStatus;
     const notes = body.notes ? String(body.notes).trim() : null;
-    const checkInTime = body.checkInTime ? new Date(body.checkInTime) : null;
-    const checkOutTime = body.checkOutTime ? new Date(body.checkOutTime) : null;
 
-    if (!Number.isInteger(userId) || !dateStr) {
+    let checkInTime: Date | null = null;
+    if (body.checkInTime) {
+      checkInTime = parseValidDateTime(body.checkInTime);
+      if (!checkInTime) {
+        return NextResponse.json(
+          { error: "Format waktu check-in tidak valid." },
+          { status: 400 }
+        );
+      }
+    }
+
+    let checkOutTime: Date | null = null;
+    if (body.checkOutTime) {
+      checkOutTime = parseValidDateTime(body.checkOutTime);
+      if (!checkOutTime) {
+        return NextResponse.json(
+          { error: "Format waktu check-out tidak valid." },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (!Number.isInteger(userId) || userId <= 0 || !dateStr) {
       return NextResponse.json(
         { error: "Karyawan dan tanggal wajib dipilih." },
+        { status: 400 }
+      );
+    }
+
+    const dateOnly = parseValidDateOnly(dateStr);
+    if (!dateOnly) {
+      return NextResponse.json(
+        { error: "Format tanggal absensi tidak valid (YYYY-MM-DD)." },
         { status: 400 }
       );
     }
@@ -96,8 +211,6 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-
-    const dateOnly = parseDateOnly(dateStr);
 
     const record = await prisma.attendance.upsert({
       where: {

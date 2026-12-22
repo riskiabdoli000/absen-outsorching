@@ -37,17 +37,23 @@ export async function GET(request: Request) {
     ];
   }
 
-  const users = await prisma.user.findMany({
+  const rawUsers = await prisma.user.findMany({
     where,
     select: {
       id: true,
       nik: true,
       name: true,
       gender: true,
+      avatarUrl: true,
       email: true,
       phone: true,
       role: true,
       companyName: true,
+      boundDeviceId: true,
+      boundDeviceName: true,
+      deviceBoundAt: true,
+      pwaInstalledAt: true,
+      pwaPlatform: true,
       isActive: true,
       positionId: true,
       siteId: true,
@@ -60,6 +66,11 @@ export async function GET(request: Request) {
     orderBy: [{ position: { name: "asc" } }, { name: "asc" }],
   });
 
+  const users = rawUsers.map(({ boundDeviceId, ...u }) => ({
+    ...u,
+    hasBoundDevice: Boolean(boundDeviceId),
+  }));
+
   return NextResponse.json({ users });
 }
 
@@ -71,7 +82,18 @@ export async function POST(request: Request) {
     const body = await request.json();
     const nik = String(body.nik ?? "").trim();
     const name = String(body.name ?? "").trim();
-    const gender = body.gender || null;
+    const rawGender = body.gender ? String(body.gender) : null;
+    if (
+      rawGender !== null &&
+      rawGender !== "LAKI_LAKI" &&
+      rawGender !== "PEREMPUAN"
+    ) {
+      return NextResponse.json(
+        { error: "Jenis kelamin tidak valid." },
+        { status: 400 }
+      );
+    }
+    const gender = rawGender as "LAKI_LAKI" | "PEREMPUAN" | null;
     const email = body.email ? String(body.email).trim().toLowerCase() : null;
     const phone = body.phone ? String(body.phone).trim() : null;
     const companyName = body.companyName
@@ -85,6 +107,24 @@ export async function POST(request: Request) {
     if (!nik || !name) {
       return NextResponse.json(
         { error: "NIK dan Nama Lengkap wajib diisi." },
+        { status: 400 }
+      );
+    }
+
+    if (rawPassword.length < 6) {
+      return NextResponse.json(
+        { error: "Kata sandi minimal 6 karakter." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      (positionId !== null && (!Number.isInteger(positionId) || positionId <= 0)) ||
+      (siteId !== null && (!Number.isInteger(siteId) || siteId <= 0)) ||
+      (shiftId !== null && (!Number.isInteger(shiftId) || shiftId <= 0))
+    ) {
+      return NextResponse.json(
+        { error: "Jabatan, lokasi penempatan, atau shift tidak valid." },
         { status: 400 }
       );
     }

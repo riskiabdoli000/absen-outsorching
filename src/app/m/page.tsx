@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   Briefcase,
+  CalendarOff,
   Clock,
   MapPin,
   PieChart,
@@ -19,6 +20,7 @@ interface DashboardData {
     nik: string;
     name: string;
     gender: "LAKI_LAKI" | "PEREMPUAN" | null;
+    avatarUrl?: string | null;
     companyName: string | null;
     position: { id: number; name: string } | null;
     site: { id: number; name: string; radiusMeters: number } | null;
@@ -31,6 +33,9 @@ interface DashboardData {
     } | null;
   };
   todayDate: string;
+  isHolidayToday?: boolean;
+  holidayReason?: string | null;
+  offDaysLabel?: string;
   activeAttendance: {
     id: number;
     date: string;
@@ -38,6 +43,12 @@ interface DashboardData {
     checkOutTime: string | null;
     status: string;
     checkInDistance: number | null;
+    shift?: {
+      id: number;
+      name: string;
+      startTime: string;
+      endTime: string;
+    } | null;
   } | null;
   monthlySummary: {
     hadir: number;
@@ -60,6 +71,7 @@ const STATUS_BADGE: Record<string, string> = {
   IZIN: "bg-sky-100 text-sky-800 border-sky-200",
   SAKIT: "bg-rose-100 text-rose-800 border-rose-200",
   CUTI: "bg-indigo-100 text-indigo-800 border-indigo-200",
+  LIBUR: "bg-rose-100 text-rose-800 border-rose-200",
 };
 
 function getWibGreeting(hour: number): string {
@@ -144,25 +156,47 @@ export default function MobileHomePage() {
   }
 
   const { user, activeAttendance, monthlySummary } = data;
-  const avatarSrc = getAvatarImage(user.position?.name, user.gender);
+  const avatarSrc = getAvatarImage(
+    user.position?.name,
+    user.gender,
+    user.avatarUrl
+  );
 
+  const isLiburMarkedToday = activeAttendance?.status === "LIBUR";
   const isLeaveToday =
     activeAttendance &&
     ["IZIN", "SAKIT", "CUTI"].includes(activeAttendance.status);
   const hasCheckedIn = Boolean(activeAttendance?.checkInTime);
   const hasCheckedOut = Boolean(activeAttendance?.checkOutTime);
+  const isHolidayToday = Boolean(
+    data.isHolidayToday && !hasCheckedIn && !isLeaveToday && !isLiburMarkedToday
+  );
 
-  const heroTitle = isLeaveToday
-    ? `Status: ${activeAttendance?.status}`
-    : !hasCheckedIn
-      ? "Siap Bertugas Hari Ini"
-      : !hasCheckedOut
-        ? "Sedang Bertugas"
-        : "Tugas Hari Ini Selesai";
+  const heroTitle = isLiburMarkedToday
+    ? "Hari Ini Jadwal Libur"
+    : isLeaveToday
+      ? `Status: ${activeAttendance?.status}`
+      : isHolidayToday
+        ? "Hari Ini Hari Libur"
+        : !hasCheckedIn
+          ? "Siap Bertugas Hari Ini"
+          : !hasCheckedOut
+            ? "Sedang Bertugas"
+            : "Tugas Hari Ini Selesai";
 
-  const heroSubtitle = user.shift
-    ? `${user.position?.name || "Outsourcing"} • ${user.shift.name} (${user.shift.startTime} - ${user.shift.endTime})`
-    : `${user.position?.name || "Outsourcing"} • ${user.site?.name || "BBPOM Palembang"}`;
+  const isSecurity = (user.position?.name ?? "")
+    .toLowerCase()
+    .includes("security");
+  const displayShift = activeAttendance?.shift ?? (isSecurity ? null : user.shift);
+  const heroSubtitle = isLiburMarkedToday
+    ? `${user.position?.name || "Security"} • Jadwal libur rolling hari ini telah tercatat`
+    : isHolidayToday
+      ? `${user.position?.name || "Outsourcing"} • Libur rutin (${data.offDaysLabel || "Sabtu, Minggu"}) — Tidak perlu absen hari ini`
+      : displayShift
+        ? `${user.position?.name || "Outsourcing"} • ${displayShift.name} (${displayShift.startTime} - ${displayShift.endTime})`
+        : isSecurity
+          ? `${user.position?.name || "Security"} • Rolling Shift (08:00 - 20:00 / 20:00 - 08:00)`
+          : `${user.position?.name || "Outsourcing"} • ${user.site?.name || "BBPOM Palembang"}`;
 
   const ctaHref = "/m/profil";
   const ctaLabel = "Lihat Jadwal";
@@ -172,7 +206,7 @@ export default function MobileHomePage() {
       {/* Top Greeting Bar */}
       <div className="flex items-center justify-between gap-3">
         <Link href="/m/profil" className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-full bg-teal-50 border border-teal-200 overflow-hidden shrink-0 shadow-xs">
+          <div className="w-11 h-11 rounded-full bg-white/75 backdrop-blur-md border border-white shadow-sm overflow-hidden shrink-0">
             <img
               src={avatarSrc}
               alt={user.position?.name || "Avatar"}
@@ -180,31 +214,32 @@ export default function MobileHomePage() {
             />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 font-medium">{greeting}</p>
-            <h1 className="text-sm font-extrabold text-slate-900 truncate">
+            <p className="text-xs text-[#567079] font-medium">{greeting}</p>
+            <h1 className="text-sm font-extrabold text-[#0f2a33] truncate">
               {user.name}
             </h1>
           </div>
         </Link>
 
-        <div className="text-right shrink-0 bg-white border border-slate-200/80 rounded-2xl px-3 py-1.5 shadow-xs">
-          <p className="text-[10px] text-slate-400 font-medium">
+        <div className="text-right shrink-0 glass-card rounded-2xl px-3 py-1.5">
+          <p className="text-[10px] text-[#567079] font-medium">
             {dateLabel || "Hari ini"}
           </p>
-          <p className="text-xs font-extrabold font-mono text-teal-700">
+          <p className="text-xs font-extrabold font-mono text-[#007c92]">
             {clock || "--:--:--"} <span className="text-[10px]">WIB</span>
           </p>
         </div>
       </div>
 
-      {/* Hero Character Card (Sesuai Referensi) */}
-      <div className="relative rounded-[1.75rem] bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 text-white overflow-hidden shadow-xl shadow-teal-900/15 min-h-[176px] flex items-center">
-        {/* Subtle decorative highlight */}
-        <div className="absolute -left-10 -top-10 w-40 h-40 rounded-full bg-teal-400/15 blur-2xl pointer-events-none" />
+      {/* Hero Character Card (Cyan-Teal Glass) */}
+      <div className="relative rounded-[1.75rem] bg-gradient-to-br from-[#006b7f]/95 via-[#009cb3]/92 to-[#20c5d8]/92 backdrop-blur-xl border border-white/30 text-white overflow-hidden shadow-[0_16px_40px_rgba(0,118,138,0.24)] min-h-[176px] flex items-center">
+        {/* Subtle glass specular highlight */}
+        <div className="absolute -left-10 -top-10 w-40 h-40 rounded-full bg-[#67e8f9]/25 blur-2xl pointer-events-none" />
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent pointer-events-none" />
 
         {/* Left Content */}
         <div className="relative z-10 w-[63%] p-5 space-y-2.5">
-          <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold bg-white/15 backdrop-blur-xs px-2.5 py-1 rounded-full text-teal-50">
+          <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold bg-white/15 backdrop-blur-md border border-white/25 px-2.5 py-1 rounded-full text-cyan-50">
             <MapPin className="w-3 h-3" />
             <span className="truncate">{user.site?.name || "BBPOM Palembang"}</span>
           </div>
@@ -213,14 +248,14 @@ export default function MobileHomePage() {
             {heroTitle}
           </h2>
 
-          <p className="text-[11px] text-teal-100/90 leading-relaxed">
+          <p className="text-[11px] text-cyan-50/90 leading-relaxed">
             {heroSubtitle}
           </p>
 
           <div className="pt-1">
             <Link
               href={ctaHref}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white hover:bg-slate-100 active:scale-[0.98] text-slate-900 text-xs font-bold shadow-md transition"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/95 hover:bg-white active:scale-[0.98] text-[#006b7f] text-xs font-bold shadow-md transition"
             >
               {ctaLabel}
               <ArrowRight className="w-3.5 h-3.5" />
@@ -239,45 +274,56 @@ export default function MobileHomePage() {
       </div>
 
       {/* Status Absensi Hari Ini */}
-      <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-4">
+      <div className="glass-card rounded-3xl p-4">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-            <Clock className="w-4 h-4 text-teal-600" />
+          <h3 className="text-sm font-bold text-[#0f2a33] flex items-center gap-1.5">
+            <Clock className="w-4 h-4 text-[#008fa6]" />
             Status Absensi Hari Ini
           </h3>
           {activeAttendance ? (
             <span
               className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
                 STATUS_BADGE[activeAttendance.status] ||
-                "bg-slate-100 text-slate-700"
+                "bg-white/70 text-slate-700"
               }`}
             >
               {activeAttendance.status}
             </span>
+          ) : isHolidayToday ? (
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]">
+              Hari Libur
+            </span>
           ) : (
-            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white/70 text-[#567079] border border-white">
               Belum Absen
             </span>
           )}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
-            <p className="text-[11px] text-slate-500">Jam Masuk</p>
-            <p className="text-lg font-bold text-slate-900 font-mono mt-0.5">
+          <div className="glass-tile rounded-2xl p-3">
+            <p className="text-[11px] text-[#567079]">Jam Masuk</p>
+            <p className="text-lg font-bold text-[#0f2a33] font-mono mt-0.5">
               {formatTimeWib(activeAttendance?.checkInTime)}
             </p>
           </div>
-          <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
-            <p className="text-[11px] text-slate-500">Jam Pulang</p>
-            <p className="text-lg font-bold text-slate-900 font-mono mt-0.5">
+          <div className="glass-tile rounded-2xl p-3">
+            <p className="text-[11px] text-[#567079]">Jam Pulang</p>
+            <p className="text-lg font-bold text-[#0f2a33] font-mono mt-0.5">
               {formatTimeWib(activeAttendance?.checkOutTime)}
             </p>
           </div>
         </div>
 
+        {isHolidayToday && (
+          <div className="mt-3 rounded-2xl bg-[#e6f7fa]/85 backdrop-blur-md border border-[#bfeaf2] p-2.5 text-xs text-[#006b7f] font-semibold flex items-center justify-center gap-1.5 text-center">
+            <CalendarOff className="w-4 h-4 shrink-0" />
+            {data.holidayReason || "Hari libur rutin"} — Tidak perlu absen hari ini.
+          </div>
+        )}
+
         {hasCheckedIn && hasCheckedOut && (
-          <div className="mt-3 rounded-xl bg-emerald-50 border border-emerald-200 p-2.5 text-xs text-emerald-800 font-semibold flex items-center justify-center gap-1.5">
+          <div className="mt-3 rounded-2xl bg-cyan-50/80 backdrop-blur-md border border-cyan-200/80 p-2.5 text-xs text-[#006b7f] font-semibold flex items-center justify-center gap-1.5">
             <ShieldCheck className="w-4 h-4" />
             Absensi hari ini sudah lengkap. Terima kasih!
           </div>
@@ -287,47 +333,47 @@ export default function MobileHomePage() {
       {/* Ringkasan Bulan Ini */}
       <div>
         <div className="flex items-center justify-between px-1 mb-2.5">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+          <h3 className="text-xs font-bold text-[#567079] uppercase tracking-wider">
             Rekap Bulan Ini
           </h3>
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700">
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#007c92]">
             <Briefcase className="w-3 h-3" />
             {user.position?.name || "Outsourcing"}
           </span>
         </div>
 
         <div className="grid grid-cols-3 gap-2.5">
-          <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs text-center">
-            <p className="text-2xl font-extrabold text-emerald-600">
+          <div className="glass-card rounded-2xl p-3.5 text-center">
+            <p className="text-2xl font-extrabold text-[#008fa6]">
               {monthlySummary.hadir}
             </p>
-            <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+            <p className="text-[11px] font-medium text-[#567079] mt-0.5">
               Tepat Waktu
             </p>
           </div>
-          <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs text-center">
+          <div className="glass-card rounded-2xl p-3.5 text-center">
             <p className="text-2xl font-extrabold text-amber-600">
               {monthlySummary.terlambat}
             </p>
-            <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+            <p className="text-[11px] font-medium text-[#567079] mt-0.5">
               Terlambat
             </p>
           </div>
-          <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs text-center">
+          <div className="glass-card rounded-2xl p-3.5 text-center">
             <p className="text-2xl font-extrabold text-sky-600">
               {monthlySummary.izin}
             </p>
-            <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+            <p className="text-[11px] font-medium text-[#567079] mt-0.5">
               Izin / Cuti
             </p>
           </div>
         </div>
 
-        <div className="mt-2.5 bg-white rounded-2xl px-4 py-3 border border-slate-200/80 shadow-xs flex items-center justify-between">
-          <span className="text-xs text-slate-500 font-medium">
+        <div className="mt-2.5 glass-card rounded-2xl px-4 py-3 flex items-center justify-between">
+          <span className="text-xs text-[#567079] font-medium">
             Total Jam Kerja Bulan Ini
           </span>
-          <span className="text-sm font-bold text-slate-800">
+          <span className="text-sm font-bold text-[#0f2a33]">
             {formatDuration(monthlySummary.totalWorkMinutes)}
           </span>
         </div>
@@ -349,8 +395,8 @@ export default function MobileHomePage() {
           {
             label: "Tepat Waktu",
             count: monthlySummary.hadir,
-            color: "#10b981",
-            dotClass: "bg-emerald-500",
+            color: "#009cb3",
+            dotClass: "bg-[#009cb3]",
           },
           {
             label: "Terlambat",
@@ -361,26 +407,26 @@ export default function MobileHomePage() {
           {
             label: "Izin / Cuti",
             count: monthlySummary.izin,
-            color: "#0ea5e9",
-            dotClass: "bg-sky-500",
+            color: "#38bdf8",
+            dotClass: "bg-sky-400",
           },
         ];
 
         let cumulativeLen = 0;
 
         return (
-          <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-4">
+          <div className="glass-card rounded-3xl p-4 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                  <PieChart className="w-4 h-4 text-teal-600" />
+                <h3 className="text-sm font-bold text-[#0f2a33] flex items-center gap-1.5">
+                  <PieChart className="w-4 h-4 text-[#008fa6]" />
                   Grafik Kehadiran Bulan Ini
                 </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[11px] text-[#567079] mt-0.5">
                   Proporsi ketepatan waktu &amp; izin
                 </p>
               </div>
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/75 text-[#007c92] border border-cyan-200/80 shrink-0">
                 {onTimeRate}% Tepat Waktu
               </span>
             </div>
@@ -394,7 +440,7 @@ export default function MobileHomePage() {
                     cy="60"
                     r={radius}
                     fill="none"
-                    stroke="#f1f5f9"
+                    stroke="rgba(255,255,255,0.75)"
                     strokeWidth="18"
                   />
                   {total > 0 &&
@@ -421,10 +467,10 @@ export default function MobileHomePage() {
                 </svg>
 
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-xl font-extrabold text-slate-900 leading-none">
+                  <span className="text-xl font-extrabold text-[#0f2a33] leading-none">
                     {total}
                   </span>
-                  <span className="text-[10px] font-semibold text-slate-400 mt-0.5">
+                  <span className="text-[10px] font-semibold text-[#567079] mt-0.5">
                     Total Hari
                   </span>
                 </div>
@@ -440,15 +486,15 @@ export default function MobileHomePage() {
                       key={seg.label}
                       className="flex items-center justify-between text-xs"
                     >
-                      <span className="inline-flex items-center gap-2 font-medium text-slate-600">
+                      <span className="inline-flex items-center gap-2 font-medium text-[#567079]">
                         <span
                           className={`w-2.5 h-2.5 rounded-full ${seg.dotClass}`}
                         />
                         {seg.label}
                       </span>
-                      <span className="font-bold text-slate-800 font-mono">
+                      <span className="font-bold text-[#0f2a33] font-mono">
                         {seg.count}{" "}
-                        <span className="text-[10px] font-normal text-slate-400">
+                        <span className="text-[10px] font-normal text-[#567079]">
                           ({pct}%)
                         </span>
                       </span>

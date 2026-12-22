@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/admin-guard";
 import { prisma } from "@/lib/prisma";
+import { serializeWfhDays } from "@/lib/wfh";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -26,6 +27,8 @@ export async function POST(request: Request) {
     const name = String(body.name ?? "").trim();
     const description = body.description ? String(body.description).trim() : null;
     const allowOutsideRadius = Boolean(body.allowOutsideRadius);
+    const wfhDays = serializeWfhDays(body.wfhDays);
+    const offDays = serializeWfhDays(body.offDays);
 
     if (!name) {
       return NextResponse.json(
@@ -35,7 +38,7 @@ export async function POST(request: Request) {
     }
 
     const position = await prisma.position.create({
-      data: { name, description, allowOutsideRadius },
+      data: { name, description, allowOutsideRadius, wfhDays, offDays },
     });
 
     return NextResponse.json({ position }, { status: 201 });

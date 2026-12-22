@@ -26,22 +26,53 @@ async function main() {
     });
   }
 
-  // 2. Seed Positions (semua wajib di lokasi site)
+  // 2. Seed Positions (Driver diizinkan absen dinas luar dengan keterangan wajib)
   const positionNames = [
-    { name: "Front Office", description: "Petugas layanan depan / resepsionis" },
-    { name: "Cleaning Service", description: "Petugas kebersihan area gedung" },
-    { name: "Driver", description: "Pengemudi operasional kantor" },
-    { name: "Security", description: "Petugas keamanan gedung (Shift Pagi & Malam)" },
+    {
+      name: "Front Office",
+      allowOutsideRadius: false,
+      wfhDays: "5",
+      offDays: "6,0",
+      description: "Petugas layanan depan / resepsionis (WFH Jumat, Libur Sabtu & Minggu)",
+    },
+    {
+      name: "Cleaning Service",
+      allowOutsideRadius: false,
+      wfhDays: null,
+      offDays: null,
+      description: "Petugas kebersihan area gedung",
+    },
+    {
+      name: "Driver",
+      allowOutsideRadius: true,
+      wfhDays: null,
+      offDays: null,
+      description: "Pengemudi operasional kantor (diizinkan absen dinas luar)",
+    },
+    {
+      name: "Security",
+      allowOutsideRadius: false,
+      wfhDays: null,
+      offDays: null,
+      description: "Petugas keamanan gedung (Shift Pagi & Malam)",
+    },
   ];
 
   const positionsMap: Record<string, number> = {};
   for (const pos of positionNames) {
     const record = await prisma.position.upsert({
       where: { name: pos.name },
-      update: { description: pos.description, allowOutsideRadius: false },
+      update: {
+        description: pos.description,
+        allowOutsideRadius: pos.allowOutsideRadius,
+        wfhDays: pos.wfhDays,
+        offDays: pos.offDays,
+      },
       create: {
         name: pos.name,
-        allowOutsideRadius: false,
+        allowOutsideRadius: pos.allowOutsideRadius,
+        wfhDays: pos.wfhDays,
+        offDays: pos.offDays,
         description: pos.description,
       },
     });

@@ -15,13 +15,23 @@ export async function GET() {
       nik: true,
       name: true,
       gender: true,
+      avatarUrl: true,
       email: true,
       phone: true,
       role: true,
       companyName: true,
+      boundDeviceId: true,
+      boundDeviceName: true,
+      deviceBoundAt: true,
       isActive: true,
       position: {
-        select: { id: true, name: true, allowOutsideRadius: true },
+        select: {
+          id: true,
+          name: true,
+          allowOutsideRadius: true,
+          wfhDays: true,
+          offDays: true,
+        },
       },
       site: {
         select: {
@@ -51,5 +61,12 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  return NextResponse.json({ user });
+  const { boundDeviceId, ...safeUser } = user;
+
+  return NextResponse.json({
+    user: {
+      ...safeUser,
+      hasBoundDevice: Boolean(boundDeviceId),
+    },
+  });
 }

@@ -1,3 +1,6 @@
+import { getWibDateString, toWibShiftedDate } from "@/lib/time";
+import { formatWfhDaysLabel, getWibDayName, parseWfhDays } from "@/lib/wfh";
+
 // Daftar Hari Libur Nasional Indonesia (2025 - 2027)
 export const INDONESIA_HOLIDAYS: Record<string, string> = {
   "2025-01-01": "Tahun Baru 2025 Masehi",
@@ -50,22 +53,113 @@ export const INDONESIA_HOLIDAYS: Record<string, string> = {
   "2027-08-17": "Hari Kemerdekaan RI",
   "2027-08-15": "Maulid Nabi Muhammad SAW",
   "2027-12-25": "Hari Raya Natal",
+
+  // Hari libur tetap 2028 (hari besar keagamaan/SKB tambahan dapat diisi lewat EXTRA_HOLIDAYS_JSON)
+  "2028-01-01": "Tahun Baru 2028 Masehi",
+  "2028-05-01": "Hari Buruh Internasional",
+  "2028-06-01": "Hari Lahir Pancasila",
+  "2028-08-17": "Hari Kemerdekaan RI",
+  "2028-12-25": "Hari Raya Natal",
+  ...loadExtraHolidaysFromEnv(),
 };
 
+function loadExtraHolidaysFromEnv(): Record<string, string> {
+  const raw = process.env.EXTRA_HOLIDAYS_JSON?.trim();
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    const extra: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === "string" && v.trim()) {
+        extra[k] = v.trim();
+      }
+    }
+    return extra;
+  } catch {
+    return {};
+  }
+}
+
 /**
- * Mengembalikan keterangan hari libur jika tanggal merupakan libur nasional atau akhir pekan.
- * Untuk shift Security yang beroperasi 7 hari, Sabtu tidak dianggap libur default kecuali Minggu/Nasional.
+ * Mengembalikan keterangan hari libur jika tanggal merupakan libur nasional,
+ * jadwal libur jabatan (`offDays`), atau akhir pekan.
  */
 export function getHolidayLabel(
   dateStr: string,
   dayOfWeek: number, // 0 = Minggu, 6 = Sabtu
-  shiftName?: string | null
+  shiftName?: string | null,
+  offDays?: string | null
 ): string | null {
   if (INDONESIA_HOLIDAYS[dateStr]) {
     return INDONESIA_HOLIDAYS[dateStr];
   }
+
+  const customOff = parseWfhDays(offDays);
+  if (customOff.length > 0) {
+    if (!customOff.includes(dayOfWeek)) return null;
+    if (dayOfWeek === 0) return "Hari Minggu (Libur)";
+    if (dayOfWeek === 6) return "Hari Sabtu (Libur)";
+    return "Jadwal Libur Jabatan";
+  }
+
   const isSecurity = (shiftName || "").toLowerCase().includes("security");
   if (dayOfWeek === 0) return "Hari Minggu (Libur)";
   if (dayOfWeek === 6 && !isSecurity) return "Akhir Pekan (Libur)";
   return null;
+}
+
+/**
+ * Mengecek apakah hari ini (WIB) merupakan hari libur nasional atau hari libur rutin jabatan.
+ * Petugas Security rolling tetap masuk pada tanggal merah kecuali diatur pada offDays.
+ */
+export function getPositionHolidayToday(
+  offDays: string | null | undefined,
+  now: Date = new Date(),
+  positionName?: string | null
+): {
+  isHoliday: boolean;
+  reason: string | null;
+  scheduleLabel: string;
+  todayDayName: string;
+} {
+  const days = parseWfhDays(offDays);
+  const wib = toWibShiftedDate(now);
+  const dow = wib.getUTCDay();
+  const todayStr = getWibDateString(now);
+  const todayDayName = getWibDayName(now);
+  const scheduleLabel = formatWfhDaysLabel(offDays);
+  const isSecurity = (positionName ?? "").toLowerCase().includes("security");
+
+  if (!isSecurity && INDONESIA_HOLIDAYS[todayStr]) {
+    return {
+      isHoliday: true,
+      reason: `Hari Libur Nasional (${INDONESIA_HOLIDAYS[todayStr]})`,
+      scheduleLabel,
+      todayDayName,
+    };
+  }
+
+  if (!days.includes(dow)) {
+    return {
+      isHoliday: false,
+      reason: null,
+      scheduleLabel,
+      todayDayName,
+    };
+  }
+
+  const reason =
+    dow === 0 || dow === 6
+      ? `Hari ${todayDayName} (Akhir Pekan — Libur Rutin)`
+      : `Hari ${todayDayName} (Jadwal Libur Jabatan)`;
+
+  return {
+    isHoliday: true,
+    reason,
+    scheduleLabel,
+    todayDayName,
+  };
 }

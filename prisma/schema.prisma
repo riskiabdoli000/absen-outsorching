@@ -23,6 +23,7 @@ enum AttendanceStatus {
   IZIN
   SAKIT
   CUTI
+  LIBUR
   ALPHA
 }
 
@@ -42,6 +43,8 @@ model Position {
   id                 Int      @id @default(autoincrement())
   name               String   @unique @db.VarChar(100)
   allowOutsideRadius Boolean  @default(false)
+  wfhDays            String?  @db.VarChar(50)
+  offDays            String?  @db.VarChar(50)
   description        String?  @db.VarChar(255)
   users              User[]
   createdAt          DateTime @default(now())
@@ -83,40 +86,51 @@ model Shift {
 }
 
 model User {
-  id             Int            @id @default(autoincrement())
-  nik            String         @unique @db.VarChar(25)
-  name           String         @db.VarChar(150)
-  gender         Gender?
-  email          String?        @unique @db.VarChar(150)
-  phone          String?        @db.VarChar(30)
-  passwordHash   String         @db.VarChar(255)
-  role           Role           @default(OUTSOURCING)
-  positionId     Int?
-  position       Position?      @relation(fields: [positionId], references: [id], onDelete: SetNull)
-  companyName    String?        @db.VarChar(150)
-  siteId         Int?
-  site           Site?          @relation(fields: [siteId], references: [id], onDelete: SetNull)
-  shiftId        Int?
-  shift          Shift?         @relation(fields: [shiftId], references: [id], onDelete: SetNull)
-  isActive       Boolean        @default(true)
-  attendances    Attendance[]
-  leaveRequests  LeaveRequest[] @relation("UserLeaveRequests")
-  reviewedLeaves LeaveRequest[] @relation("AdminReviewedLeaves")
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id                       Int            @id @default(autoincrement())
+  nik                      String         @unique @db.VarChar(25)
+  name                     String         @db.VarChar(150)
+  gender                   Gender?
+  avatarUrl                String?        @db.VarChar(255)
+  email                    String?        @unique @db.VarChar(150)
+  phone                    String?        @db.VarChar(30)
+  passwordHash             String         @db.VarChar(255)
+  role                     Role           @default(OUTSOURCING)
+  positionId               Int?
+  position                 Position?      @relation(fields: [positionId], references: [id], onDelete: SetNull)
+  companyName              String?        @db.VarChar(150)
+  siteId                   Int?
+  site                     Site?          @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  shiftId                  Int?
+  shift                    Shift?         @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  boundDeviceId            String?        @unique @db.VarChar(100)
+  boundDeviceFingerprint   String?        @db.VarChar(128)
+  boundDeviceName          String?        @db.VarChar(150)
+  deviceBoundAt            DateTime?
+  pwaInstalledAt           DateTime?
+  pwaPlatform              String?        @db.VarChar(50)
+  isActive                 Boolean        @default(true)
+  attendances              Attendance[]          @relation("UserAttendances")
+  deviceMismatchAttendances Attendance[]         @relation("DeviceOwnerAttendances")
+  leaveRequests            LeaveRequest[]        @relation("UserLeaveRequests")
+  reviewedLeaves           LeaveRequest[]        @relation("AdminReviewedLeaves")
+  pushSubscriptions        PushSubscription[]
+  pushNotificationLogs     PushNotificationLog[]
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
 
   @@index([positionId])
   @@index([siteId])
   @@index([shiftId])
+  @@index([boundDeviceFingerprint])
   @@map("users")
 }
 
 model Attendance {
   id                 Int              @id @default(autoincrement())
   userId             Int
-  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user               User             @relation("UserAttendances", fields: [userId], references: [id], onDelete: Cascade)
   siteId             Int
-  site               Site             @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  site               Site             @relation(fields: [siteId], references: [id], onDelete: Restrict)
   shiftId            Int?
   shift              Shift?           @relation(fields: [shiftId], references: [id], onDelete: SetNull)
   date               DateTime         @db.Date
@@ -129,8 +143,17 @@ model Attendance {
   checkInDistance    Int?
   checkOutDistance   Int?
   isOutsideRadius    Boolean          @default(false)
+  isWfh              Boolean          @default(false)
   checkInPhoto       String?          @db.VarChar(255)
   checkOutPhoto      String?          @db.VarChar(255)
+  checkInDeviceId    String?          @db.VarChar(100)
+  checkInDeviceName  String?          @db.VarChar(150)
+  checkOutDeviceId   String?          @db.VarChar(100)
+  checkOutDeviceName String?          @db.VarChar(150)
+  isDeviceMismatch   Boolean          @default(false)
+  deviceOwnerUserId  Int?
+  deviceOwner        User?            @relation("DeviceOwnerAttendances", fields: [deviceOwnerUserId], references: [id], onDelete: SetNull)
+  deviceMismatchNote String?          @db.VarChar(255)
   status             AttendanceStatus @default(HADIR)
   notes              String?          @db.Text
   isManualCorrection Boolean          @default(false)
@@ -140,6 +163,7 @@ model Attendance {
   @@unique([userId, date])
   @@index([date])
   @@index([siteId, date])
+  @@index([deviceOwnerUserId])
   @@map("attendances")
 }
 
@@ -163,4 +187,52 @@ model LeaveRequest {
   @@index([userId])
   @@index([status])
   @@map("leave_requests")
+}
+
+model PushSubscription {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint     String   @db.Text
+  endpointHash String   @unique @db.VarChar(64)
+  p256dh       String   @db.Text
+  auth         String   @db.VarChar(255)
+  userAgent    String?  @db.VarChar(255)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+model PushNotificationLog {
+  id     Int      @id @default(autoincrement())
+  userId Int
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date   DateTime @db.Date
+  type   String   @db.VarChar(40)
+  sentAt DateTime @default(now())
+
+  @@unique([userId, date, type])
+  @@index([date])
+  @@map("push_notification_logs")
+}
+
+model NotificationSetting {
+  id                    Int      @id @default(1)
+  isEnabled             Boolean  @default(true)
+  checkInMinutesBefore  Int      @default(30)
+  checkOutEnabled       Boolean  @default(true)
+  checkOutMinutesBefore Int      @default(0)
+  updatedAt             DateTime @updatedAt
+
+  @@map("notification_settings")
+}
+
+model AppBrandingSetting {
+  id            Int      @id @default(1)
+  authBannerUrl String?  @db.VarChar(255)
+  updatedAt     DateTime @updatedAt
+
+  @@map("app_branding_settings")
 }

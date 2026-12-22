@@ -46,10 +46,13 @@ Semua perhitungan waktu menggunakan zona waktu **WIB (`Asia/Jakarta`, UTC+7)**. 
 | **Security (Pagi)** | `Security Shift Pagi` | `08:00` | `20:00` | `30 menit` | `08:30` | Tidak |
 | **Security (Malam)** | `Security Shift Malam` | `20:00` | `08:00` | `30 menit` | `20:30` | **Ya** |
 
-> **Catatan Shift Malam (`isOvernight: true`):** Karyawan yang melakukan check-in pada malam hari (tanggal `D`) akan menutup sesi kerja yang sama saat melakukan check-out keesokan paginya (tanggal `D+1`).
+> **Catatan Shift Malam (`isOvernight: true`) & Rolling Shift Security:**
+> - Petugas **Security** dapat memilih langsung **Shift Pagi** (`08:00 - 20:00`) atau **Shift Malam** (`20:00 - 08:00`) pada halaman Absen Masuk (`/m/absen`) sesuai jadwal *rolling* harian, tanpa Admin perlu mengubah profil shift karyawan setiap hari.
+> - Karyawan yang melakukan check-in pada Shift Malam (tanggal `D`) akan menutup sesi kerja yang sama saat melakukan check-out keesokan paginya (tanggal `D+1`).
 
 ### 3.2 Kebijakan Lokasi (Geofencing) & Foto Selfie
-- Seluruh jabatan (termasuk `Driver`) **wajib berada di dalam radius lokasi penempatan** (`allowOutsideRadius = false` secara default).
+- Jabatan **Front Office**, **Cleaning Service**, dan **Security** wajib berada di dalam radius lokasi penempatan (`allowOutsideRadius = false`).
+- Khusus jabatan **Driver** (`allowOutsideRadius = true`), diperbolehkan melakukan **Absen Dinas** di luar radius BBPOM Palembang dengan syarat **wajib mengisi keterangan tugas/tujuan dinas**.
 - Jarak dihitung menggunakan rumus **Haversine** antara koordinat GPS perangkat dan koordinat `Site` (`BBPOM Palembang`, radius default `150` meter — dapat dikalibrasi oleh Admin di `/admin/lokasi`).
 - Setiap Check-In dan Check-Out **wajib melampirkan foto selfie** yang diambil secara langsung (dilengkapi watermark waktu & koordinat GPS).
 

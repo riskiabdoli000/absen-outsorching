@@ -8,6 +8,8 @@ import {
   getWibDateString,
   parseDateOnly,
 } from "@/lib/time";
+import { formatWfhDaysLabel, isWfhScheduledToday } from "@/lib/wfh";
+import { getPositionHolidayToday } from "@/lib/holidays";
 
 export async function GET() {
   const session = await getSession();
@@ -22,10 +24,19 @@ export async function GET() {
       nik: true,
       name: true,
       gender: true,
+      avatarUrl: true,
       email: true,
       phone: true,
       companyName: true,
-      position: { select: { id: true, name: true, allowOutsideRadius: true } },
+      position: {
+        select: {
+          id: true,
+          name: true,
+          allowOutsideRadius: true,
+          wfhDays: true,
+          offDays: true,
+        },
+      },
       site: {
         select: {
           id: true,
@@ -69,8 +80,8 @@ export async function GET() {
     include: { site: true, shift: true },
   });
 
-  // Jika belum ada absen hari ini & karyawan punya shift malam (overnight), cek apakah shift kemarin belum di-check-out
-  if (!activeAttendance && user.shift?.isOvernight) {
+  // Jika belum ada absen hari ini, cek apakah ada shift malam (overnight) dari kemarin yang belum di-check-out
+  if (!activeAttendance) {
     const yesterdayAttendance = await prisma.attendance.findUnique({
       where: {
         userId_date: {
@@ -83,6 +94,7 @@ export async function GET() {
 
     if (
       yesterdayAttendance &&
+      yesterdayAttendance.shift?.isOvernight &&
       yesterdayAttendance.checkInTime &&
       !yesterdayAttendance.checkOutTime &&
       (yesterdayAttendance.status === "HADIR" ||
@@ -91,6 +103,23 @@ export async function GET() {
       activeAttendance = yesterdayAttendance;
     }
   }
+
+  // Untuk petugas Security yang rolling shift, sediakan pilihan Shift Pagi & Malam
+  const isSecurity = (user.position?.name ?? "").toLowerCase().includes("security");
+  const availableShifts = isSecurity
+    ? await prisma.shift.findMany({
+        where: { name: { contains: "Security" } },
+        select: {
+          id: true,
+          name: true,
+          startTime: true,
+          endTime: true,
+          isOvernight: true,
+          lateToleranceMinutes: true,
+        },
+        orderBy: { startTime: "asc" },
+      })
+    : [];
 
   // Ringkasan bulan berjalan (WIB)
   const wibStr = getWibDateString(now);
@@ -184,8 +213,24 @@ export async function GET() {
     });
   }
 
+  const holidayInfo = getPositionHolidayToday(
+    user.position?.offDays,
+    now,
+    user.position?.name
+  );
+  const isWfhAllowedToday =
+    !holidayInfo.isHoliday && isWfhScheduledToday(user.position?.wfhDays, now);
+  const wfhScheduleLabel = formatWfhDaysLabel(user.position?.wfhDays);
+
   return NextResponse.json({
     user,
+    availableShifts,
+    isWfhAllowedToday,
+    wfhScheduleLabel,
+    isHolidayToday: holidayInfo.isHoliday,
+    holidayReason: holidayInfo.reason,
+    offDaysLabel: holidayInfo.scheduleLabel,
+    todayDayName: holidayInfo.todayDayName,
     todayDate: wibStr,
     activeAttendance,
     monthlySummary: {

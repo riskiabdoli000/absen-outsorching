@@ -6,11 +6,72 @@ export async function GET() {
   const auth = await requireAdmin();
   if (auth.errorResponse) return auth.errorResponse;
 
-  const sites = await prisma.site.findMany({
+  const rawSites = await prisma.site.findMany({
     include: {
-      _count: { select: { users: true } },
+      _count: { select: { users: true, attendances: true } },
+      users: {
+        where: { isActive: true, role: "OUTSOURCING" },
+        select: {
+          id: true,
+          gender: true,
+          position: {
+            select: {
+              id: true,
+              name: true,
+              allowOutsideRadius: true,
+            },
+          },
+        },
+      },
     },
     orderBy: { name: "asc" },
+  });
+
+  const sites = rawSites.map((s) => {
+    const posMap = new Map<
+      string,
+      {
+        name: string;
+        count: number;
+        allowOutsideRadius: boolean;
+        sampleGender: "LAKI_LAKI" | "PEREMPUAN" | null;
+      }
+    >();
+
+    for (const u of s.users) {
+      const posName = u.position?.name ?? "Lainnya";
+      const allowOutside = Boolean(u.position?.allowOutsideRadius);
+      const existing = posMap.get(posName);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        posMap.set(posName, {
+          name: posName,
+          count: 1,
+          allowOutsideRadius: allowOutside,
+          sampleGender: u.gender,
+        });
+      }
+    }
+
+    return {
+      id: s.id,
+      name: s.name,
+      clientName: s.clientName,
+      address: s.address,
+      latitude: s.latitude,
+      longitude: s.longitude,
+      radiusMeters: s.radiusMeters,
+      isActive: s.isActive,
+      _count: {
+        users: s.users.length,
+        totalUsers: s._count.users,
+        attendances: s._count.attendances,
+      },
+      positionSummary: Array.from(posMap.values()).sort(
+        (a, b) => b.count - a.count
+      ),
+    };
   });
 
   return NextResponse.json({ sites });
@@ -34,10 +95,19 @@ export async function POST(request: Request) {
       !clientName ||
       !address ||
       !Number.isFinite(latitude) ||
-      !Number.isFinite(longitude)
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180 ||
+      !Number.isFinite(radiusMeters) ||
+      radiusMeters < 10
     ) {
       return NextResponse.json(
-        { error: "Nama site, klien, alamat, dan koordinat wajib diisi." },
+        {
+          error:
+            "Nama site, klien, alamat, koordinat GPS valid (-90..90, -180..180), dan radius (>= 10 m) wajib diisi.",
+        },
         { status: 400 }
       );
     }

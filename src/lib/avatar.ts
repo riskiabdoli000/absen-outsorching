@@ -1,7 +1,11 @@
 export function getAvatarImage(
   positionName: string | undefined | null,
-  gender: "LAKI_LAKI" | "PEREMPUAN" | null | undefined
+  gender: "LAKI_LAKI" | "PEREMPUAN" | null | undefined,
+  customAvatarUrl?: string | null
 ): string {
+  if (customAvatarUrl && customAvatarUrl.trim()) {
+    return customAvatarUrl;
+  }
   const pos = (positionName || "").toLowerCase();
   if (pos.includes("front office")) {
     return "/assets/avatar/Front-Office.png";

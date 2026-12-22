@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { calculateDistanceMeters } from "@/lib/geo";
@@ -7,9 +7,16 @@ import {
   getYesterdayDateOnly,
   isCheckInLate,
 } from "@/lib/time";
-import { saveBase64Image } from "@/lib/upload";
+import { deleteUploadedFile, saveBase64Image } from "@/lib/upload";
+import { isWfhScheduledToday } from "@/lib/wfh";
+import { getPositionHolidayToday } from "@/lib/holidays";
+import {
+  DEVICE_COOKIE_NAME,
+  evaluateAndBindEmployeeDevice,
+  extractDeviceInfo,
+} from "@/lib/device-server";
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const session = await getSession();
   if (!session || session.role !== "OUTSOURCING") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -17,13 +24,24 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const type = body.type as "CHECK_IN" | "CHECK_OUT";
+    const cookieDeviceId = request.cookies.get(DEVICE_COOKIE_NAME)?.value;
+    const deviceInfo = extractDeviceInfo(body, cookieDeviceId);
+    const type = body.type as "CHECK_IN" | "CHECK_OUT" | "LEAVE" | "LIBUR";
     const latitude = Number(body.latitude);
     const longitude = Number(body.longitude);
     const photoDataUrl = String(body.photoDataUrl ?? "");
-    const notes = body.notes ? String(body.notes).trim() : null;
+    const rawNotes = body.notes ? String(body.notes).trim() : "";
+    const isDinasLuar = Boolean(body.isDinasLuar);
+    const isWfhRequested = Boolean(body.isWfh);
+    const leaveStatus = body.leaveStatus === "SAKIT" ? "SAKIT" : "IZIN";
+    const requestedShiftId = body.shiftId ? Number(body.shiftId) : null;
 
-    if (type !== "CHECK_IN" && type !== "CHECK_OUT") {
+    if (
+      type !== "CHECK_IN" &&
+      type !== "CHECK_OUT" &&
+      type !== "LEAVE" &&
+      type !== "LIBUR"
+    ) {
       return NextResponse.json(
         { error: "Tipe absensi tidak valid." },
         { status: 400 }
@@ -32,14 +50,27 @@ export async function POST(request: Request) {
 
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
       return NextResponse.json(
-        { error: "Koordinat GPS tidak valid. Pastikan izin lokasi aktif." },
+        {
+          error:
+            "Koordinat GPS wajib aktif agar lokasi tercatat. Pastikan izin lokasi HP aktif.",
+        },
         { status: 400 }
       );
     }
 
-    if (!photoDataUrl) {
+    if (type !== "LEAVE" && type !== "LIBUR" && !photoDataUrl) {
       return NextResponse.json(
         { error: "Foto selfie wajib diambil sebelum mengirim absensi." },
+        { status: 400 }
+      );
+    }
+
+    if (type === "LEAVE" && rawNotes.length < 20) {
+      return NextResponse.json(
+        {
+          error:
+            "Keterangan izin/sakit wajib diisi dengan jelas minimal 20 karakter.",
+        },
         { status: 400 }
       );
     }
@@ -77,22 +108,43 @@ export async function POST(request: Request) {
     const isOutside = distanceMeters > user.site.radiusMeters;
     const allowOutside = user.position?.allowOutsideRadius ?? false;
 
-    if (isOutside && !allowOutside) {
-      return NextResponse.json(
-        {
-          error: `Anda berada di luar radius lokasi ${user.site.name} (${distanceMeters} m dari batas maksimal ${user.site.radiusMeters} m). Silakan mendekat ke lokasi kerja.`,
-          distanceMeters,
-          radiusMeters: user.site.radiusMeters,
-        },
-        { status: 400 }
-      );
-    }
-
     const now = new Date();
     const todayDate = getTodayDateOnly(now);
     const yesterdayDate = getYesterdayDateOnly(now);
+    const wfhScheduledToday = isWfhScheduledToday(user.position?.wfhDays, now);
 
-    if (type === "CHECK_IN") {
+    const deviceEval = await evaluateAndBindEmployeeDevice({
+      userId: user.id,
+      role: user.role,
+      device: deviceInfo,
+    });
+
+    if (deviceEval.isOwnedByOther) {
+      return NextResponse.json(
+        {
+          error: `Tidak dapat absen! Anda terdeteksi menggunakan perangkat milik ${deviceEval.deviceOwnerName ?? "karyawan lain"}${deviceEval.deviceOwnerNik ? ` (${deviceEval.deviceOwnerNik})` : ""}. Silakan keluar dan gunakan HP Anda sendiri.`,
+          isOwnedByOther: true,
+        },
+        { status: 403 }
+      );
+    }
+
+    if (type === "LEAVE") {
+      const holidayInfo = getPositionHolidayToday(
+        user.position?.offDays,
+        now,
+        user.position?.name
+      );
+      if (holidayInfo.isHoliday) {
+        return NextResponse.json(
+          {
+            error: `Hari ini (${holidayInfo.todayDayName}) merupakan hari libur rutin untuk jabatan ${user.position?.name ?? "Anda"} (${holidayInfo.scheduleLabel}). Anda tidak perlu mengirim izin.`,
+            isHoliday: true,
+          },
+          { status: 400 }
+        );
+      }
+
       const existing = await prisma.attendance.findUnique({
         where: {
           userId_date: {
@@ -102,15 +154,283 @@ export async function POST(request: Request) {
         },
       });
 
-      if (existing) {
+      const canOverwriteAutoAlpha = Boolean(
+        existing && existing.status === "ALPHA" && !existing.isManualCorrection
+      );
+
+      if (existing && !canOverwriteAutoAlpha) {
         if (
           existing.status === "IZIN" ||
           existing.status === "SAKIT" ||
-          existing.status === "CUTI"
+          existing.status === "CUTI" ||
+          existing.status === "LIBUR"
+        ) {
+          return NextResponse.json(
+            { error: `Anda sudah tercatat sedang ${existing.status} pada hari ini.` },
+            { status: 400 }
+          );
+        }
+        return NextResponse.json(
+          { error: "Anda sudah memiliki catatan absensi pada hari ini." },
+          { status: 400 }
+        );
+      }
+
+      const isSecurity = (user.position?.name ?? "")
+        .toLowerCase()
+        .includes("security");
+      let activeShift = user.shift;
+      if (isSecurity && requestedShiftId) {
+        const chosenShift = await prisma.shift.findUnique({
+          where: { id: requestedShiftId },
+        });
+        if (chosenShift && chosenShift.name.toLowerCase().includes("security")) {
+          activeShift = chosenShift;
+        }
+      }
+
+      const prefix =
+        leaveStatus === "SAKIT" ? "[Sakit - Izin Langsung]" : "[Izin Langsung]";
+      const leavePayload = {
+        userId: user.id,
+        siteId: user.site.id,
+        shiftId: activeShift?.id ?? null,
+        date: todayDate,
+        checkInTime: null,
+        checkOutTime: null,
+        checkInLat: latitude,
+        checkInLng: longitude,
+        checkInDistance: distanceMeters,
+        isOutsideRadius: isOutside,
+        isWfh: false,
+        checkInPhoto: null,
+        checkInDeviceId: deviceInfo.deviceId || null,
+        checkInDeviceName: deviceInfo.deviceName || null,
+        isDeviceMismatch: deviceEval.isDeviceMismatch,
+        deviceOwnerUserId: deviceEval.deviceOwnerUserId,
+        deviceMismatchNote: deviceEval.deviceMismatchNote,
+        status: leaveStatus as "IZIN" | "SAKIT",
+        notes: `${prefix} ${rawNotes}`,
+        isManualCorrection: false,
+      };
+
+      const created =
+        canOverwriteAutoAlpha && existing
+          ? await prisma.attendance.update({
+              where: { id: existing.id },
+              data: leavePayload,
+              include: { site: true, shift: true },
+            })
+          : await prisma.attendance.create({
+              data: leavePayload,
+              include: { site: true, shift: true },
+            });
+
+      return NextResponse.json({
+        success: true,
+        message:
+          leaveStatus === "SAKIT"
+            ? "Status Sakit hari ini berhasil dicatat. Anda tidak perlu absen pulang."
+            : "Status Izin hari ini berhasil dicatat. Anda tidak perlu absen pulang.",
+        isDeviceMismatch: deviceEval.isDeviceMismatch,
+        deviceMismatchNote: deviceEval.deviceMismatchNote,
+        attendance: created,
+      });
+    }
+
+    if (type === "LIBUR") {
+      const isSecurity = (user.position?.name ?? "")
+        .toLowerCase()
+        .includes("security");
+      if (!isSecurity) {
+        return NextResponse.json(
+          {
+            error:
+              "Opsi Libur mandiri saat absen hanya tersedia untuk jabatan Security.",
+          },
+          { status: 403 }
+        );
+      }
+
+      const holidayInfo = getPositionHolidayToday(
+        user.position?.offDays,
+        now,
+        user.position?.name
+      );
+      if (holidayInfo.isHoliday) {
+        return NextResponse.json(
+          {
+            error: `Hari ini (${holidayInfo.todayDayName}) sudah merupakan hari libur rutin (${holidayInfo.scheduleLabel}).`,
+            isHoliday: true,
+          },
+          { status: 400 }
+        );
+      }
+
+      const existing = await prisma.attendance.findUnique({
+        where: {
+          userId_date: {
+            userId: user.id,
+            date: todayDate,
+          },
+        },
+      });
+
+      const canOverwriteAutoAlpha = Boolean(
+        existing && existing.status === "ALPHA" && !existing.isManualCorrection
+      );
+
+      if (existing && !canOverwriteAutoAlpha) {
+        if (
+          existing.status === "IZIN" ||
+          existing.status === "SAKIT" ||
+          existing.status === "CUTI" ||
+          existing.status === "LIBUR"
+        ) {
+          return NextResponse.json(
+            { error: `Anda sudah tercatat sedang ${existing.status} pada hari ini.` },
+            { status: 400 }
+          );
+        }
+        return NextResponse.json(
+          { error: "Anda sudah memiliki catatan absensi pada hari ini." },
+          { status: 400 }
+        );
+      }
+
+      const liburNotes = rawNotes
+        ? `[Libur Rolling Security] ${rawNotes}`
+        : "[Libur Rolling Security] Jadwal libur bergantian";
+
+      const liburPayload = {
+        userId: user.id,
+        siteId: user.site.id,
+        shiftId: null,
+        date: todayDate,
+        checkInTime: null,
+        checkOutTime: null,
+        checkInLat: latitude,
+        checkInLng: longitude,
+        checkInDistance: distanceMeters,
+        isOutsideRadius: isOutside,
+        isWfh: false,
+        checkInPhoto: null,
+        checkInDeviceId: deviceInfo.deviceId || null,
+        checkInDeviceName: deviceInfo.deviceName || null,
+        isDeviceMismatch: deviceEval.isDeviceMismatch,
+        deviceOwnerUserId: deviceEval.deviceOwnerUserId,
+        deviceMismatchNote: deviceEval.deviceMismatchNote,
+        status: "LIBUR" as const,
+        notes: liburNotes,
+        isManualCorrection: false,
+      };
+
+      const created =
+        canOverwriteAutoAlpha && existing
+          ? await prisma.attendance.update({
+              where: { id: existing.id },
+              data: liburPayload,
+              include: { site: true, shift: true },
+            })
+          : await prisma.attendance.create({
+              data: liburPayload,
+              include: { site: true, shift: true },
+            });
+
+      return NextResponse.json({
+        success: true,
+        message:
+          "Jadwal Libur hari ini berhasil dicatat. Selamat beristirahat!",
+        isDeviceMismatch: deviceEval.isDeviceMismatch,
+        deviceMismatchNote: deviceEval.deviceMismatchNote,
+        attendance: created,
+      });
+    }
+
+    if (type === "CHECK_IN") {
+      const holidayInfo = getPositionHolidayToday(
+        user.position?.offDays,
+        now,
+        user.position?.name
+      );
+      if (holidayInfo.isHoliday) {
+        return NextResponse.json(
+          {
+            error: `Hari ini (${holidayInfo.todayDayName}) merupakan hari libur rutin untuk jabatan ${user.position?.name ?? "Anda"} (${holidayInfo.scheduleLabel}). Anda tidak perlu melakukan absensi.`,
+            isHoliday: true,
+          },
+          { status: 400 }
+        );
+      }
+
+      const isWfhActive = isWfhRequested && wfhScheduledToday;
+
+      if (isOutside && !allowOutside && !isWfhActive) {
+        return NextResponse.json(
+          {
+            error: wfhScheduledToday
+              ? `Anda berada di luar radius lokasi ${user.site.name} (${distanceMeters} m). Silakan pilih mode WFH atau mendekat ke lokasi kerja.`
+              : `Anda berada di luar radius lokasi ${user.site.name} (${distanceMeters} m dari batas maksimal ${user.site.radiusMeters} m). Silakan mendekat ke lokasi kerja.`,
+            distanceMeters,
+            radiusMeters: user.site.radiusMeters,
+          },
+          { status: 400 }
+        );
+      }
+
+      const isDinasActive = allowOutside && (isOutside || isDinasLuar);
+      if (isDinasActive && !rawNotes) {
+        return NextResponse.json(
+          {
+            error:
+              "Absen dinas di luar lokasi BBPOM wajib mengisi keterangan tugas/tujuan.",
+          },
+          { status: 400 }
+        );
+      }
+
+      let notes = rawNotes || null;
+      if (notes && isDinasActive && !notes.toLowerCase().startsWith("[dinas]")) {
+        notes = `[Dinas] ${notes}`;
+      } else if (isWfhActive) {
+        notes = notes
+          ? notes.toLowerCase().startsWith("[wfh]")
+            ? notes
+            : `[WFH] ${notes}`
+          : "[WFH] Work From Home";
+      }
+
+      const existing = await prisma.attendance.findUnique({
+        where: {
+          userId_date: {
+            userId: user.id,
+            date: todayDate,
+          },
+        },
+      });
+
+      const canOverwriteAutoAlpha = Boolean(
+        existing && existing.status === "ALPHA" && !existing.isManualCorrection
+      );
+
+      if (existing && !canOverwriteAutoAlpha) {
+        if (
+          existing.status === "IZIN" ||
+          existing.status === "SAKIT" ||
+          existing.status === "CUTI" ||
+          existing.status === "LIBUR"
         ) {
           return NextResponse.json(
             {
               error: `Anda tercatat sedang ${existing.status} pada hari ini.`,
+            },
+            { status: 400 }
+          );
+        }
+        if (existing.status === "ALPHA") {
+          return NextResponse.json(
+            {
+              error: "Anda telah ditandai ALPHA oleh Admin pada hari ini.",
             },
             { status: 400 }
           );
@@ -121,43 +441,86 @@ export async function POST(request: Request) {
         );
       }
 
+      // Untuk Security (rolling shift), gunakan shift pilihan saat check-in jika valid
+      const isSecurity = (user.position?.name ?? "")
+        .toLowerCase()
+        .includes("security");
+      let activeShift = user.shift;
+
+      if (isSecurity && requestedShiftId) {
+        const chosenShift = await prisma.shift.findUnique({
+          where: { id: requestedShiftId },
+        });
+        if (!chosenShift || !chosenShift.name.toLowerCase().includes("security")) {
+          return NextResponse.json(
+            { error: "Pilihan shift Security tidak valid." },
+            { status: 400 }
+          );
+        }
+        activeShift = chosenShift;
+      }
+
       const photoPath = await saveBase64Image(
         photoDataUrl,
         "attendances",
         `in-${user.nik}`
       );
 
-      const late = user.shift
+      const late = activeShift
         ? isCheckInLate(
             now,
-            user.shift.startTime,
-            user.shift.lateToleranceMinutes
+            activeShift.startTime,
+            activeShift.lateToleranceMinutes
           )
         : false;
 
-      const created = await prisma.attendance.create({
-        data: {
-          userId: user.id,
-          siteId: user.site.id,
-          shiftId: user.shift?.id ?? null,
-          date: todayDate,
-          checkInTime: now,
-          checkInLat: latitude,
-          checkInLng: longitude,
-          checkInDistance: distanceMeters,
-          isOutsideRadius: isOutside,
-          checkInPhoto: photoPath,
-          status: late ? "TERLAMBAT" : "HADIR",
-          notes,
-        },
-        include: { site: true, shift: true },
-      });
+      const checkInPayload = {
+        userId: user.id,
+        siteId: user.site.id,
+        shiftId: activeShift?.id ?? null,
+        date: todayDate,
+        checkInTime: now,
+        checkInLat: latitude,
+        checkInLng: longitude,
+        checkInDistance: distanceMeters,
+        isOutsideRadius: isOutside || isDinasActive || isWfhActive,
+        isWfh: isWfhActive,
+        checkInPhoto: photoPath,
+        checkInDeviceId: deviceInfo.deviceId || null,
+        checkInDeviceName: deviceInfo.deviceName || null,
+        isDeviceMismatch: deviceEval.isDeviceMismatch,
+        deviceOwnerUserId: deviceEval.deviceOwnerUserId,
+        deviceMismatchNote: deviceEval.deviceMismatchNote,
+        status: (late ? "TERLAMBAT" : "HADIR") as "TERLAMBAT" | "HADIR",
+        notes,
+        isManualCorrection: false,
+      };
+
+      let created;
+      try {
+        created =
+          canOverwriteAutoAlpha && existing
+            ? await prisma.attendance.update({
+                where: { id: existing.id },
+                data: checkInPayload,
+                include: { site: true, shift: true },
+              })
+            : await prisma.attendance.create({
+                data: checkInPayload,
+                include: { site: true, shift: true },
+              });
+      } catch (dbErr) {
+        await deleteUploadedFile(photoPath);
+        throw dbErr;
+      }
 
       return NextResponse.json({
         success: true,
         message: late
           ? "Absen masuk berhasil (tercatat Terlambat)."
           : "Absen masuk berhasil (Tepat Waktu).",
+        isDeviceMismatch: deviceEval.isDeviceMismatch,
+        deviceMismatchNote: deviceEval.deviceMismatchNote,
         attendance: created,
       });
     } else {
@@ -171,7 +534,7 @@ export async function POST(request: Request) {
         },
       });
 
-      if ((!target || !target.checkInTime) && user.shift?.isOvernight) {
+      if (!target || !target.checkInTime) {
         const yesterdayRecord = await prisma.attendance.findUnique({
           where: {
             userId_date: {
@@ -179,9 +542,11 @@ export async function POST(request: Request) {
               date: yesterdayDate,
             },
           },
+          include: { shift: true },
         });
         if (
           yesterdayRecord &&
+          yesterdayRecord.shift?.isOvernight &&
           yesterdayRecord.checkInTime &&
           !yesterdayRecord.checkOutTime
         ) {
@@ -203,35 +568,103 @@ export async function POST(request: Request) {
         );
       }
 
+      const isWfhActive =
+        isWfhRequested && (wfhScheduledToday || target.isWfh);
+
+      if (isOutside && !allowOutside && !isWfhActive) {
+        return NextResponse.json(
+          {
+            error: wfhScheduledToday
+              ? `Anda berada di luar radius lokasi ${user.site.name} (${distanceMeters} m). Silakan pilih mode WFH atau mendekat ke lokasi kerja.`
+              : `Anda berada di luar radius lokasi ${user.site.name} (${distanceMeters} m dari batas maksimal ${user.site.radiusMeters} m). Silakan mendekat ke lokasi kerja.`,
+            distanceMeters,
+            radiusMeters: user.site.radiusMeters,
+          },
+          { status: 400 }
+        );
+      }
+
+      const isDinasActive = allowOutside && (isOutside || isDinasLuar);
+      if (isDinasActive && !rawNotes) {
+        return NextResponse.json(
+          {
+            error:
+              "Absen dinas di luar lokasi BBPOM wajib mengisi keterangan tugas/tujuan.",
+          },
+          { status: 400 }
+        );
+      }
+
+      let outNotes = rawNotes || null;
+      if (
+        outNotes &&
+        isDinasActive &&
+        !outNotes.toLowerCase().startsWith("[dinas]")
+      ) {
+        outNotes = `[Dinas] ${outNotes}`;
+      } else if (
+        outNotes &&
+        isWfhActive &&
+        !outNotes.toLowerCase().startsWith("[wfh]")
+      ) {
+        outNotes = `[WFH] ${outNotes}`;
+      }
+
       const photoPath = await saveBase64Image(
         photoDataUrl,
         "attendances",
         `out-${user.nik}`
       );
 
-      const mergedNotes = notes
+      const mergedNotes = outNotes
         ? target.notes
-          ? `${target.notes} | Pulang: ${notes}`
-          : `Pulang: ${notes}`
+          ? `${target.notes} | Pulang: ${outNotes}`
+          : `Pulang: ${outNotes}`
         : target.notes;
 
-      const updated = await prisma.attendance.update({
-        where: { id: target.id },
-        data: {
-          checkOutTime: now,
-          checkOutLat: latitude,
-          checkOutLng: longitude,
-          checkOutDistance: distanceMeters,
-          isOutsideRadius: target.isOutsideRadius || isOutside,
-          checkOutPhoto: photoPath,
-          notes: mergedNotes,
-        },
-        include: { site: true, shift: true },
-      });
+      const mergedMismatchNote = deviceEval.isDeviceMismatch
+        ? target.deviceMismatchNote
+          ? target.deviceMismatchNote === deviceEval.deviceMismatchNote
+            ? target.deviceMismatchNote
+            : `${target.deviceMismatchNote} | Pulang: ${deviceEval.deviceMismatchNote}`
+          : deviceEval.deviceMismatchNote
+        : target.deviceMismatchNote;
+
+      let updated;
+      try {
+        updated = await prisma.attendance.update({
+          where: { id: target.id },
+          data: {
+            checkOutTime: now,
+            checkOutLat: latitude,
+            checkOutLng: longitude,
+            checkOutDistance: distanceMeters,
+            isOutsideRadius:
+              target.isOutsideRadius || isOutside || isDinasActive || isWfhActive,
+            isWfh: target.isWfh || isWfhActive,
+            checkOutPhoto: photoPath,
+            checkOutDeviceId: deviceInfo.deviceId || null,
+            checkOutDeviceName: deviceInfo.deviceName || null,
+            isDeviceMismatch:
+              target.isDeviceMismatch || deviceEval.isDeviceMismatch,
+            deviceOwnerUserId:
+              deviceEval.deviceOwnerUserId ?? target.deviceOwnerUserId,
+            deviceMismatchNote: mergedMismatchNote,
+            notes: mergedNotes,
+          },
+          include: { site: true, shift: true },
+        });
+      } catch (dbErr) {
+        await deleteUploadedFile(photoPath);
+        throw dbErr;
+      }
 
       return NextResponse.json({
         success: true,
-        message: "Absen pulang berhasil dicatat. Terima kasih atas kerja Anda hari ini!",
+        message:
+          "Absen pulang berhasil dicatat. Terima kasih atas kerja Anda hari ini!",
+        isDeviceMismatch: target.isDeviceMismatch || deviceEval.isDeviceMismatch,
+        deviceMismatchNote: mergedMismatchNote,
         attendance: updated,
       });
     }
