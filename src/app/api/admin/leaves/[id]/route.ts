@@ -39,6 +39,7 @@ export async function PATCH(
             shiftId: true,
             position: {
               select: {
+                name: true,
                 offDays: true,
               },
             },
@@ -71,6 +72,9 @@ export async function PATCH(
       if (status === "APPROVED" && leave.user.siteId) {
         const mappedStatus: AttendanceStatus = leave.type;
         const positionOffDays = parseWfhDays(leave.user.position?.offDays);
+        const isSecurity = (leave.user.position?.name ?? "")
+          .toLowerCase()
+          .includes("security");
         const current = new Date(leave.startDate);
         const end = new Date(leave.endDate);
 
@@ -79,7 +83,7 @@ export async function PATCH(
           const dateStr = dayDate.toISOString().slice(0, 10);
           const dow = dayDate.getUTCDay();
           const isHolidayOrOffDay =
-            Boolean(INDONESIA_HOLIDAYS[dateStr]) ||
+            (!isSecurity && Boolean(INDONESIA_HOLIDAYS[dateStr])) ||
             positionOffDays.includes(dow);
 
           if (!isHolidayOrOffDay) {

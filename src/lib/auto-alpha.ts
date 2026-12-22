@@ -205,16 +205,21 @@ export async function processAlphaForRange(params: {
       if (attendanceSet.has(key)) continue;
       if (hasApprovedLeave(emp.id, dateStr)) continue;
 
-      // Kecualikan hari libur nasional dan hari libur rutin jabatan (contoh: Front Office Sabtu-Minggu)
+      const isSecurity = (emp.position?.name ?? "")
+        .toLowerCase()
+        .includes("security");
+
+      // Kecualikan hari libur nasional (untuk non-Security) dan offDays jabatan
       const positionOffDays = parseWfhDays(emp.position?.offDays);
-      if (isNationalHoliday || positionOffDays.includes(dow)) {
+      const isHolidayForEmp = isSecurity
+        ? positionOffDays.includes(dow)
+        : isNationalHoliday || positionOffDays.includes(dow);
+
+      if (isHolidayForEmp) {
         skippedHolidayCount++;
         continue;
       }
 
-      const isSecurity = (emp.position?.name ?? "")
-        .toLowerCase()
-        .includes("security");
       const effectiveShift = isSecurity
         ? { endTime: "08:00", isOvernight: true }
         : emp.shift;

@@ -101,6 +101,7 @@ export default function MobileHistoryPage() {
   const [selectedDate, setSelectedDate] = useState(() => todayStr);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [shiftName, setShiftName] = useState<string | null>(null);
+  const [positionName, setPositionName] = useState<string | null>(null);
   const [offDays, setOffDays] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [zoomPhoto, setZoomPhoto] = useState<{
@@ -115,6 +116,7 @@ export default function MobileHistoryPage() {
       .then((json) => {
         if (json.records) setRecords(json.records);
         if (json.shiftName !== undefined) setShiftName(json.shiftName);
+        if (json.positionName !== undefined) setPositionName(json.positionName);
         if (json.offDays !== undefined) setOffDays(json.offDays);
       })
       .finally(() => setLoading(false));
@@ -205,13 +207,21 @@ export default function MobileHistoryPage() {
         else if (rec.status === "IZIN" || rec.status === "SAKIT") izinSakit++;
         else if (rec.status === "CUTI") cuti++;
         else if (rec.status === "LIBUR") libur++;
-      } else if (getHolidayLabel(cell.dateStr, cell.dayOfWeek, shiftName, offDays)) {
+      } else if (
+        getHolidayLabel(
+          cell.dateStr,
+          cell.dayOfWeek,
+          shiftName,
+          offDays,
+          positionName
+        )
+      ) {
         libur++;
       }
     }
 
     return { masuk, izinSakit, cuti, libur };
-  }, [calendarDays, recordByDate, shiftName, offDays]);
+  }, [calendarDays, recordByDate, shiftName, offDays, positionName]);
 
   function stepMonth(delta: number) {
     const d = new Date(Date.UTC(year, monthIdx + delta, 1));
@@ -250,7 +260,8 @@ export default function MobileHistoryPage() {
     selectedDate,
     selectedDow,
     shiftName,
-    offDays
+    offDays,
+    positionName
   );
 
   const selectedFullLabel = selectedUtc.toLocaleDateString("id-ID", {
@@ -355,7 +366,13 @@ export default function MobileHistoryPage() {
                 ? recordByDate.get(cell.dateStr)
                 : undefined;
               const holiday = cell.inCurrentMonth
-                ? getHolidayLabel(cell.dateStr, cell.dayOfWeek, shiftName, offDays)
+                ? getHolidayLabel(
+                    cell.dateStr,
+                    cell.dayOfWeek,
+                    shiftName,
+                    offDays,
+                    positionName
+                  )
                 : null;
               const isSelected =
                 cell.inCurrentMonth && cell.dateStr === selectedDate;

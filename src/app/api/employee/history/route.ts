@@ -35,7 +35,7 @@ export async function GET(request: Request) {
       where: { id: session.userId },
       select: {
         shift: { select: { name: true } },
-        position: { select: { offDays: true } },
+        position: { select: { name: true, offDays: true } },
       },
     }),
     prisma.attendance.findMany({
@@ -57,6 +57,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     month: monthParam,
     shiftName: user?.shift?.name ?? null,
+    positionName: user?.position?.name ?? null,
     offDays: user?.position?.offDays ?? null,
     records,
   });

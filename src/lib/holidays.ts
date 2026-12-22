@@ -85,15 +85,21 @@ function loadExtraHolidaysFromEnv(): Record<string, string> {
 
 /**
  * Mengembalikan keterangan hari libur jika tanggal merupakan libur nasional,
- * jadwal libur jabatan (`offDays`), atau akhir pekan.
+ * jadwal libur jabatan (`offDays`), atau akhir pekan (non-Security).
+ * Untuk Security, tidak ada libur rutin kecuali diatur pada `offDays` atau memilih Libur saat absen.
  */
 export function getHolidayLabel(
   dateStr: string,
   dayOfWeek: number, // 0 = Minggu, 6 = Sabtu
   shiftName?: string | null,
-  offDays?: string | null
+  offDays?: string | null,
+  positionName?: string | null
 ): string | null {
-  if (INDONESIA_HOLIDAYS[dateStr]) {
+  const isSecurity = (positionName || shiftName || "")
+    .toLowerCase()
+    .includes("security");
+
+  if (!isSecurity && INDONESIA_HOLIDAYS[dateStr]) {
     return INDONESIA_HOLIDAYS[dateStr];
   }
 
@@ -105,9 +111,10 @@ export function getHolidayLabel(
     return "Jadwal Libur Jabatan";
   }
 
-  const isSecurity = (shiftName || "").toLowerCase().includes("security");
+  if (isSecurity) return null;
+
   if (dayOfWeek === 0) return "Hari Minggu (Libur)";
-  if (dayOfWeek === 6 && !isSecurity) return "Akhir Pekan (Libur)";
+  if (dayOfWeek === 6) return "Akhir Pekan (Libur)";
   return null;
 }
 
