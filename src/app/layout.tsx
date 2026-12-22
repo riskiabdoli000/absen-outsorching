@@ -3,20 +3,21 @@ import { PwaProvider } from "@/components/PwaProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Absensi Outsourcing — BBPOM Palembang",
+  title: "Kito Hadir — Absensi BBPOM Palembang",
   description:
-    "Sistem absensi mobile untuk karyawan outsourcing dan dashboard monitoring admin.",
+    "Kito Hadir: Sistem absensi mobile untuk tenaga alih daya Balai Besar POM di Palembang dan dashboard monitoring admin.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Absensi BBPOM",
+    title: "Kito Hadir",
   },
   icons: {
     icon: [
       { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
       { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
     ],
+    shortcut: [{ url: "/icons/icon-192x192.png", type: "image/png" }],
     apple: [
       { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],

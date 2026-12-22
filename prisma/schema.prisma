@@ -228,3 +228,11 @@ model NotificationSetting {
 
   @@map("notification_settings")
 }
+
+model AppBrandingSetting {
+  id            Int      @id @default(1)
+  authBannerUrl String?  @db.VarChar(255)
+  updatedAt     DateTime @updatedAt
+
+  @@map("app_branding_settings")
+}

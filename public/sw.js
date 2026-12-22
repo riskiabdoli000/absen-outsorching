@@ -1,9 +1,10 @@
-const CACHE_NAME = "bbpom-absensi-static-v3";
+const CACHE_NAME = "kito-hadir-static-v4";
 const PRECACHE_URLS = [
   "/manifest.webmanifest",
   "/icons/icon-192x192.png",
   "/icons/icon-512x512.png",
   "/assets/logo-bpom.png",
+  "/assets/logo-kitohadir.jpeg",
 ];
 
 self.addEventListener("install", (event) => {
@@ -77,7 +78,7 @@ self.addEventListener("fetch", (event) => {
       fetch(request).catch(
         () =>
           new Response(
-            `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Sedang Offline — Absensi BBPOM</title><style>body{font-family:system-ui,sans-serif;background:#f3fafc;color:#0f2a33;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}.card{background:#fff;border:1px solid #bfeaf2;border-radius:24px;padding:28px;max-width:360px;box-shadow:0 12px 30px rgba(0,124,146,.12)}h1{font-size:18px;margin:0 0 8px}p{font-size:13px;color:#567079;line-height:1.5;margin:0 0 18px}button{background:#007c92;color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:700;font-size:13px;cursor:pointer}</style></head><body><div class="card"><h1>Koneksi Internet Terputus</h1><p>Aplikasi Absensi BBPOM Palembang membutuhkan koneksi internet untuk mencatat GPS, foto selfie, dan waktu server WIB.</p><button onclick="location.reload()">Coba Lagi</button></div></body></html>`,
+            `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Sedang Offline — Kito Hadir</title><style>body{font-family:system-ui,sans-serif;background:#f3fafc;color:#0f2a33;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}.card{background:#fff;border:1px solid #bfeaf2;border-radius:24px;padding:28px;max-width:360px;box-shadow:0 12px 30px rgba(0,124,146,.12)}h1{font-size:18px;margin:0 0 8px}p{font-size:13px;color:#567079;line-height:1.5;margin:0 0 18px}button{background:#007c92;color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:700;font-size:13px;cursor:pointer}</style></head><body><div class="card"><h1>Koneksi Internet Terputus</h1><p>Aplikasi Kito Hadir (BBPOM Palembang) membutuhkan koneksi internet untuk mencatat GPS, foto selfie, dan waktu server WIB.</p><button onclick="location.reload()">Coba Lagi</button></div></body></html>`,
             {
               status: 503,
               headers: { "Content-Type": "text/html; charset=utf-8" },
@@ -90,7 +91,7 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   let payload = {
-    title: "Pengingat Absensi — BBPOM Palembang",
+    title: "Pengingat Absensi — Kito Hadir",
     body: "Jangan lupa melakukan absensi sesuai jadwal Anda.",
     url: "/m/absen",
     tag: "bbpom-absensi-reminder",

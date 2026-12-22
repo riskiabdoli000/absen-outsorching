@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Absensi Outsourcing — BBPOM Palembang",
-    short_name: "Absensi BBPOM",
+    name: "Kito Hadir — Absensi BBPOM Palembang",
+    short_name: "Kito Hadir",
     description:
-      "Aplikasi absensi mobile karyawan alih daya Balai Besar POM di Palembang.",
+      "Aplikasi absensi mobile Kito Hadir untuk tenaga alih daya Balai Besar POM di Palembang.",
     start_url: "/m",
     scope: "/",
     display: "standalone",

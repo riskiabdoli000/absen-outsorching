@@ -146,7 +146,7 @@ export default function PwaInstallGate({
           <div className="w-16 h-16 rounded-2xl bg-white p-2 shadow-lg mx-auto flex items-center justify-center">
             <img
               src="/icons/icon-192x192.png"
-              alt="Logo Aplikasi Absensi"
+              alt="Logo Kito Hadir"
               className="w-full h-full object-contain rounded-xl"
             />
           </div>
@@ -160,7 +160,7 @@ export default function PwaInstallGate({
             id="pwa-install-title"
             className="text-lg font-extrabold mt-2 leading-snug"
           >
-            Pasang Aplikasi Absensi BBPOM
+            Pasang Aplikasi Kito Hadir
           </h2>
           <p className="text-[11px] text-cyan-50/90 mt-1 leading-relaxed">
             Agar dapat melakukan absensi GPS &amp; selfie dengan stabil, Anda
@@ -178,7 +178,7 @@ export default function PwaInstallGate({
               </p>
               <p className="text-[11px] text-emerald-800 leading-relaxed">
                 Silakan tutup browser ini, lalu buka ikon{" "}
-                <strong>Absensi BBPOM</strong> dari{" "}
+                <strong>Kito Hadir</strong> dari{" "}
                 <strong>Layar Utama / App Drawer HP</strong> Anda untuk mulai
                 absen.
               </p>
@@ -233,7 +233,7 @@ export default function PwaInstallGate({
             <div className="space-y-3">
               <div className="rounded-2xl bg-[#eef8fb] border border-[#bfeaf2] p-3.5 text-[11px] text-[#006b7f] leading-relaxed">
                 Tekan tombol di bawah untuk langsung memasang{" "}
-                <strong>Absensi BBPOM</strong> ke layar utama HP Anda dalam
+                <strong>Kito Hadir</strong> ke layar utama HP Anda dalam
                 hitungan detik.
               </div>
 
@@ -343,7 +343,7 @@ export default function PwaInstallGate({
                   </span>
                   <span className="leading-relaxed">
                     Tutup tab browser ini dan buka aplikasi{" "}
-                    <strong>Absensi BBPOM</strong> dari layar utama HP Anda.
+                    <strong>Kito Hadir</strong> dari layar utama HP Anda.
                   </span>
                 </li>
               </ol>

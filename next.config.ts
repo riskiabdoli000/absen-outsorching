@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
-        source: "/uploads/:folder(attendances|leaves|avatars)/:file",
+        source: "/uploads/:folder(attendances|leaves|avatars|branding)/:file",
         destination: "/api/uploads/:folder/:file",
       },
     ];

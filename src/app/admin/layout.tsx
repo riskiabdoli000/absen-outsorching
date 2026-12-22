@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   Clock,
   FileCheck2,
+  Image as ImageIcon,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -35,6 +36,7 @@ const menuItems = [
   { href: "/admin/izin", label: "Approval Izin", icon: FileCheck2 },
   { href: "/admin/laporan", label: "Laporan Bulanan", icon: BarChart3 },
   { href: "/admin/pengaturan", label: "Pengaturan", icon: Settings },
+  { href: "/admin/tampilan", label: "Gambar Login", icon: ImageIcon },
 ];
 
 interface AdminHeaderInfo {
@@ -168,32 +170,36 @@ export default function AdminLayout({
 
         {/* Brand Header */}
         <div
-          className={`relative h-16 px-4 border-b border-white/10 flex items-center shrink-0 ${
-            collapsed ? "lg:justify-center" : "justify-between"
+          className={`relative border-b border-white/10 flex items-center justify-center shrink-0 ${
+            collapsed ? "lg:h-16 lg:px-2 py-3.5 px-4" : "py-4 px-4"
           }`}
         >
           <Link
             href="/admin"
-            className={`flex items-center gap-3 min-w-0 ${
-              collapsed ? "lg:justify-center" : ""
-            }`}
+            className="w-full flex flex-col items-center text-center gap-2 min-w-0"
           >
-            <div className="w-10 h-10 rounded-2xl bg-white p-1.5 flex items-center justify-center shadow-xs ring-2 ring-[#20c5d8]/30 shrink-0">
+            <div
+              className={`rounded-2xl bg-white flex items-center justify-center shadow-sm ring-2 ring-[#20c5d8]/35 shrink-0 overflow-hidden transition-all duration-200 ${
+                collapsed
+                  ? "w-24 h-14 px-2 py-1 lg:w-11 lg:h-11 lg:p-1"
+                  : "w-24 h-14 px-2 py-1"
+              }`}
+            >
               <img
-                src="/assets/logo-bpom.png"
-                alt="Logo BPOM"
+                src="/assets/logo-kitohadir.jpeg"
+                alt="Logo Kito Hadir"
                 className="w-full h-full object-contain"
               />
             </div>
             <div
-              className={`min-w-0 transition-opacity duration-200 ${
+              className={`min-w-0 w-full transition-opacity duration-200 ${
                 collapsed ? "lg:hidden" : "block"
               }`}
             >
-              <p className="text-sm font-extrabold tracking-tight text-white truncate">
-                ABSENSI OUTSORCHING
+              <p className="text-sm font-extrabold tracking-wide text-white leading-tight truncate">
+                KITO HADIR
               </p>
-              <p className="text-[11px] font-medium text-[#7dd3e1] truncate">
+              <p className="text-[11px] font-medium text-[#7dd3e1] mt-0.5 truncate">
                 Balai Besar POM di Palembang
               </p>
             </div>
@@ -203,7 +209,7 @@ export default function AdminLayout({
             type="button"
             onClick={() => setSidebarOpen(false)}
             aria-label="Tutup menu"
-            className="lg:hidden p-1.5 rounded-xl text-cyan-200/70 hover:text-white hover:bg-white/10 transition"
+            className="lg:hidden absolute top-3 right-3 p-1.5 rounded-xl text-cyan-200/70 hover:text-white hover:bg-white/10 transition"
           >
             <X className="w-5 h-5" />
           </button>
@@ -287,7 +293,7 @@ export default function AdminLayout({
             </div>
           )}
 
-          <button
+          {/* <button
             type="button"
             title={collapsed ? "Keluar" : undefined}
             onClick={() => setShowLogoutModal(true)}
@@ -299,7 +305,7 @@ export default function AdminLayout({
             <span className={collapsed ? "lg:hidden" : "block"}>
               Keluar Akun
             </span>
-          </button>
+          </button> */}
         </div>
       </aside>
 

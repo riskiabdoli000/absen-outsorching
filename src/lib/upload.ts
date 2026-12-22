@@ -36,6 +36,54 @@ function isWebpBuffer(buf: Buffer): boolean {
   );
 }
 
+function isJpegBuffer(buf: Buffer): boolean {
+  if (buf.byteLength < 3) return false;
+  return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+}
+
+export async function saveBrandingFile(
+  file: File,
+  prefix: string
+): Promise<string> {
+  if (file.size <= 0) {
+    throw new Error("File gambar kosong.");
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    throw new Error("Ukuran gambar maksimal 5 MB.");
+  }
+
+  const allowedTypes: Record<string, string> = {
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+  };
+  const ext = allowedTypes[file.type];
+  if (!ext) {
+    throw new Error("Format gambar harus JPG, PNG, atau WebP.");
+  }
+
+  const arrayBuffer = await file.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+
+  if (ext === "jpg" && !isJpegBuffer(buffer)) {
+    throw new Error("File JPG tidak valid.");
+  } else if (ext === "png" && !isPngBuffer(buffer)) {
+    throw new Error("File PNG tidak valid.");
+  } else if (ext === "webp" && !isWebpBuffer(buffer)) {
+    throw new Error("File WebP tidak valid.");
+  }
+
+  const targetDir = path.join(UPLOAD_ROOT, "branding");
+  await mkdir(targetDir, { recursive: true });
+
+  const fileName = `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
+  const fullPath = path.join(targetDir, fileName);
+  await writeFile(fullPath, buffer);
+
+  return `/api/uploads/branding/${fileName}`;
+}
+
 export async function saveAvatarFile(
   file: File,
   prefix: string
@@ -160,7 +208,8 @@ export async function deleteUploadedFile(
   if (
     folder !== "attendances" &&
     folder !== "leaves" &&
-    folder !== "avatars"
+    folder !== "avatars" &&
+    folder !== "branding"
   ) {
     return;
   }

@@ -17,9 +17,13 @@ import LogoDrawLoader from "@/components/LogoDrawLoader";
 
 interface AuthFlowScreenProps {
   initialMode: "welcome" | "login";
+  bannerUrl?: string;
 }
 
-export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
+export default function AuthFlowScreen({
+  initialMode,
+  bannerUrl = "/assets/gambar-login.jpg",
+}: AuthFlowScreenProps) {
   const router = useRouter();
   const [mode, setMode] = useState<"welcome" | "login">(initialMode);
   const [showGuide, setShowGuide] = useState(false);
@@ -133,7 +137,7 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
           }`}
         >
           <img
-            src="/assets/gambar-login.jpg"
+            src={bannerUrl || "/assets/gambar-login.jpg"}
             alt="Gedung BBPOM Palembang"
             className={`absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               isLogin ? "scale-105" : "scale-100"
@@ -166,10 +170,10 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
             }`}
           >
             <h2 className="text-xl font-extrabold text-white tracking-wider drop-shadow-md uppercase">
-              BBPOM PALEMBANG
+              KITO HADIR
             </h2>
             <p className="text-xs font-medium text-white/90 mt-1 drop-shadow">
-              Absensi Tenaga Alih Daya
+              Absensi Tenaga Alih Daya &bull; BBPOM Palembang
             </p>
           </div>
         </div>
@@ -264,7 +268,14 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
                   : "opacity-0 translate-y-6 pointer-events-none max-h-0 overflow-hidden"
               }`}
             >
-              <div className="text-center mb-4">
+              <div className="text-center mb-3">
+                <div className="w-[90px] h-[90px] p-2 mx-auto mb-2 overflow-hidden flex items-center justify-center">
+                  <img
+                    src="/assets/logo-bpom.png"
+                    alt="Logo Badan POM"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
                 <h1 className="text-xl font-extrabold text-[#0f2a33]">
                   Masuk ke Akun
                 </h1>
@@ -279,7 +290,7 @@ export default function AuthFlowScreen({ initialMode }: AuthFlowScreenProps) {
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-3.5">
+              <form onSubmit={handleSubmit} className="space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#0f2a33] mb-1.5 ml-1">
                     NIK atau Email

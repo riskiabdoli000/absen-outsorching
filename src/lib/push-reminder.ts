@@ -222,7 +222,7 @@ export async function runPushReminderCycle(
               ? `${setting.checkInMinutesBefore} menit lagi`
               : "sekarang";
           const res = await sendPushToSubscriptions(user.pushSubscriptions, {
-            title: "Pengingat Absen Masuk — BBPOM Palembang",
+            title: "Pengingat Absen Masuk — Kito Hadir",
             body: `Halo ${user.name}, ${matchedShift.name} dimulai pukul ${matchedShift.startTime} WIB (${leadText}). Segera lakukan absen masuk.`,
             url: "/m/absen",
             tag: `checkin-${todayStr}`,
@@ -269,7 +269,7 @@ export async function runPushReminderCycle(
               ? `${setting.checkOutMinutesBefore} menit lagi jam pulang (${activeShift.endTime} WIB)`
               : `jam pulang (${activeShift.endTime} WIB) telah tiba`;
           const res = await sendPushToSubscriptions(user.pushSubscriptions, {
-            title: "Pengingat Absen Pulang — BBPOM Palembang",
+            title: "Pengingat Absen Pulang — Kito Hadir",
             body: `Halo ${user.name}, ${outText}. Jangan lupa melakukan absen pulang.`,
             url: "/m/absen",
             tag: `checkout-${openAtt.date.toISOString().slice(0, 10)}`,

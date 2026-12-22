@@ -581,16 +581,16 @@ export default function AdminKaryawanPage() {
                         </span>
                       </td>
 
-                      <td className="px-4 py-3.5">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] font-bold">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <span className="inline-block whitespace-nowrap px-2.5 py-0.5 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] text-[11px] font-bold">
                           {u.position?.name ?? "-"}
                         </span>
-                        <p className="text-[10px] text-[#567079] mt-1">
+                        <p className="text-[10px] text-[#567079] mt-1 whitespace-nowrap">
                           {u.companyName || "-"}
                         </p>
                       </td>
 
-                      <td className="px-4 py-3.5">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         <p className="font-bold text-[#0f2a33] flex items-center gap-1">
                           <MapPin className="w-3 h-3 text-[#008fa6] shrink-0" />
                           {u.site?.name ?? "-"}
