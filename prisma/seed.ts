@@ -79,6 +79,35 @@ async function main() {
     positionsMap[pos.name] = record.id;
   }
 
+  // 2b. Seed aturan jam kerja khusus hari Jumat (-30 menit) untuk Front Office & Cleaning Service
+  const fridayEarlyOutPositions = ["Front Office", "Cleaning Service"];
+  for (const posName of fridayEarlyOutPositions) {
+    const posId = positionsMap[posName];
+    if (!posId) continue;
+    await prisma.positionWorkSchedule.upsert({
+      where: {
+        positionId_dayOfWeek: {
+          positionId: posId,
+          dayOfWeek: 5, // Jumat
+        },
+      },
+      update: {
+        mode: "EARLY_OUT",
+        earlyOutMinutes: 30,
+        customStartTime: null,
+        customEndTime: null,
+        notes: "Pulang lebih cepat 30 menit khusus hari Jumat",
+      },
+      create: {
+        positionId: posId,
+        dayOfWeek: 5,
+        mode: "EARLY_OUT",
+        earlyOutMinutes: 30,
+        notes: "Pulang lebih cepat 30 menit khusus hari Jumat",
+      },
+    });
+  }
+
   // 3. Seed Shifts
   const shiftsData = [
     {

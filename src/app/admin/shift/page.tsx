@@ -26,6 +26,13 @@ import {
   formatWfhDaysLabel,
   parseWfhDays,
 } from "@/lib/wfh";
+import {
+  formatWorkScheduleSummary,
+  getDayNameId,
+  resolveEffectiveShiftTimes,
+  type PositionWorkScheduleRule,
+  type WorkScheduleMode,
+} from "@/lib/work-schedule";
 
 interface ShiftRow {
   id: number;
@@ -44,6 +51,7 @@ interface PositionRow {
   wfhDays: string | null;
   offDays: string | null;
   description: string | null;
+  workSchedules?: PositionWorkScheduleRule[];
   _count: { users: number };
 }
 
@@ -121,6 +129,21 @@ export default function AdminShiftAndPositionPage() {
   const [savingWfh, setSavingWfh] = useState(false);
   const [wfhToast, setWfhToast] = useState<string | null>(null);
 
+  // Per-position day-specific work schedule (e.g. Jumat pulang lebih cepat 30 menit)
+  const [schedPosId, setSchedPosId] = useState<number | "">("");
+  const [schedDay, setSchedDay] = useState<number>(5); // Default Jumat
+  const [schedMode, setSchedMode] = useState<WorkScheduleMode>("EARLY_OUT");
+  const [schedEarlyMinutes, setSchedEarlyMinutes] = useState("30");
+  const [schedCustomStart, setSchedCustomStart] = useState("");
+  const [schedCustomEnd, setSchedCustomEnd] = useState("15:30");
+  const [schedNotes, setSchedNotes] = useState("");
+  const [savingSched, setSavingSched] = useState(false);
+  const [deletingSched, setDeletingSched] = useState(false);
+  const [schedToast, setSchedToast] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
   // Global Push Notification reminder settings
   const [notifEnabled, setNotifEnabled] = useState(true);
   const [checkInMinBefore, setCheckInMinBefore] = useState("30");
@@ -170,6 +193,17 @@ export default function AdminShiftAndPositionPage() {
           );
           return fo?.id ?? list[0]?.id ?? "";
         });
+        setSchedPosId((prev) => {
+          const validPrev = prev && list.some((p) => p.id === prev);
+          if (validPrev) return prev;
+          const cs = list.find((p) =>
+            p.name.toLowerCase().includes("cleaning")
+          );
+          const fo = list.find((p) =>
+            p.name.toLowerCase().includes("front office")
+          );
+          return cs?.id ?? fo?.id ?? list[0]?.id ?? "";
+        });
       }
       if (notifRes.setting) {
         setNotifEnabled(Boolean(notifRes.setting.isEnabled));
@@ -197,6 +231,120 @@ export default function AdminShiftAndPositionPage() {
     setWfhSelectedDays(parseWfhDays(target?.wfhDays));
     setOffSelectedDays(parseWfhDays(target?.offDays));
   }, [wfhPosId, positions]);
+
+  useEffect(() => {
+    const target = positions.find((p) => p.id === schedPosId);
+    const existing = target?.workSchedules?.find(
+      (s) => s.dayOfWeek === schedDay
+    );
+    if (existing) {
+      setSchedMode(
+        existing.mode === "CUSTOM_TIME" ? "CUSTOM_TIME" : "EARLY_OUT"
+      );
+      setSchedEarlyMinutes(String(existing.earlyOutMinutes ?? 30));
+      setSchedCustomStart(existing.customStartTime ?? "");
+      setSchedCustomEnd(existing.customEndTime ?? "");
+      setSchedNotes(existing.notes ?? "");
+    } else {
+      const posLower = (target?.name ?? "").toLowerCase();
+      const matchedShift =
+        shifts.find((s) =>
+          posLower.includes("cleaning")
+            ? s.name.toLowerCase().includes("cleaning")
+            : posLower.includes("security")
+              ? s.name.toLowerCase().includes("security")
+              : s.name.toLowerCase().includes("reguler")
+        ) ?? shifts[0];
+      setSchedMode("EARLY_OUT");
+      setSchedEarlyMinutes("30");
+      setSchedCustomStart("");
+      setSchedCustomEnd(
+        matchedShift ? subtractMinutesWib(matchedShift.endTime, 30) : "15:30"
+      );
+      setSchedNotes("");
+    }
+  }, [schedPosId, schedDay, positions, shifts]);
+
+  async function saveWorkSchedule(e: React.FormEvent) {
+    e.preventDefault();
+    if (!schedPosId) return;
+    setSavingSched(true);
+    setSchedToast(null);
+    try {
+      const payload =
+        schedMode === "EARLY_OUT"
+          ? {
+              dayOfWeek: schedDay,
+              mode: "EARLY_OUT",
+              earlyOutMinutes: Number(schedEarlyMinutes),
+              notes: schedNotes.trim() || null,
+            }
+          : {
+              dayOfWeek: schedDay,
+              mode: "CUSTOM_TIME",
+              customStartTime: schedCustomStart.trim() || null,
+              customEndTime: schedCustomEnd.trim() || null,
+              notes: schedNotes.trim() || null,
+            };
+
+      const res = await fetch(
+        `/api/admin/positions/${schedPosId}/work-schedules`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSchedToast({
+          ok: false,
+          text: json.error || "Gagal menyimpan aturan jam kerja khusus.",
+        });
+        return;
+      }
+
+      const posName =
+        positions.find((p) => p.id === schedPosId)?.name ?? "Jabatan";
+      const dayLabel = getDayNameId(schedDay);
+      setSchedToast({
+        ok: true,
+        text: `Jadwal khusus ${posName} hari ${dayLabel} berhasil disimpan.`,
+      });
+      await loadAll(true);
+      setTimeout(() => setSchedToast(null), 3200);
+    } finally {
+      setSavingSched(false);
+    }
+  }
+
+  async function deleteWorkSchedule(posId: number, dayOfWeek: number) {
+    setDeletingSched(true);
+    setSchedToast(null);
+    try {
+      const res = await fetch(
+        `/api/admin/positions/${posId}/work-schedules?dayOfWeek=${dayOfWeek}`,
+        { method: "DELETE" }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSchedToast({
+          ok: false,
+          text: json.error || "Gagal menghapus aturan jam kerja khusus.",
+        });
+        return;
+      }
+      const posName = positions.find((p) => p.id === posId)?.name ?? "Jabatan";
+      setSchedToast({
+        ok: true,
+        text: `Aturan hari ${getDayNameId(dayOfWeek)} untuk ${posName} dihapus.`,
+      });
+      await loadAll(true);
+      setTimeout(() => setSchedToast(null), 3000);
+    } finally {
+      setDeletingSched(false);
+    }
+  }
 
   function toggleDay(dayVal: number, list: number[]): number[] {
     return list.includes(dayVal)
@@ -722,6 +870,343 @@ export default function AdminShiftAndPositionPage() {
         </div>
       </section>
 
+      {/* Section Pengaturan Jam Kerja Khusus Hari Tertentu per Jabatan */}
+      {(() => {
+        const selectedSchedPos = positions.find((p) => p.id === schedPosId);
+        const existingDayRule = selectedSchedPos?.workSchedules?.find(
+          (s) => s.dayOfWeek === schedDay
+        );
+        const draftRule: PositionWorkScheduleRule =
+          schedMode === "EARLY_OUT"
+            ? {
+                dayOfWeek: schedDay,
+                mode: "EARLY_OUT",
+                earlyOutMinutes: Math.max(0, Number(schedEarlyMinutes) || 0),
+                customStartTime: null,
+                customEndTime: null,
+              }
+            : {
+                dayOfWeek: schedDay,
+                mode: "CUSTOM_TIME",
+                earlyOutMinutes: null,
+                customStartTime: schedCustomStart.trim() || null,
+                customEndTime: schedCustomEnd.trim() || null,
+              };
+
+        const posLower = (selectedSchedPos?.name ?? "").toLowerCase();
+        const relevantShifts = shifts.filter((s) => {
+          const sLower = s.name.toLowerCase();
+          if (posLower.includes("cleaning")) return sLower.includes("cleaning");
+          if (posLower.includes("security")) return sLower.includes("security");
+          return sLower.includes("reguler");
+        });
+        const previewShifts =
+          relevantShifts.length > 0 ? relevantShifts : shifts.slice(0, 1);
+
+        const allRulesFlat = positions.flatMap((pos) =>
+          (pos.workSchedules ?? []).map((rule) => ({
+            positionId: pos.id,
+            positionName: pos.name,
+            rule,
+          }))
+        );
+
+        return (
+          <section
+            style={{ animationDelay: "150ms" }}
+            className="animate-admin-up bg-white border border-[#d4ecf2] shadow-xs rounded-3xl p-5 lg:p-6 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#007c92] text-white flex items-center justify-center shrink-0">
+                  <CalendarClock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold text-[#0f2a33]">
+                    Jam Kerja Khusus Hari Tertentu (per Jabatan)
+                  </h2>
+                  <p className="text-xs text-[#567079]">
+                    Atur pengecualian jam kerja pada hari tertentu (mis.
+                    Cleaning Service &amp; Front Office hari Jumat pulang lebih
+                    cepat 30 menit tanpa mengubah shift Driver)
+                  </p>
+                </div>
+              </div>
+
+              {schedToast && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold ${
+                    schedToast.ok
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                      : "bg-rose-50 border-rose-200 text-rose-700"
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {schedToast.text}
+                </span>
+              )}
+            </div>
+
+            <form
+              onSubmit={saveWorkSchedule}
+              className="bg-[#f4fafc] border border-[#dceff4] rounded-2xl p-4 space-y-4"
+            >
+              <div className="grid lg:grid-cols-12 gap-4 items-start">
+                {/* Pilih Jabatan */}
+                <div className="lg:col-span-4 space-y-1.5">
+                  <label className="block text-[11px] font-bold text-[#0f2a33]">
+                    Pilih Jabatan
+                  </label>
+                  <select
+                    value={schedPosId}
+                    onChange={(e) =>
+                      setSchedPosId(
+                        e.target.value ? Number(e.target.value) : ""
+                      )
+                    }
+                    className="w-full rounded-2xl border border-[#bfeaf2] bg-white px-3.5 py-2.5 text-xs font-bold text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 focus:border-[#008fa6]"
+                  >
+                    {positions.map((p) => (
+                      <option key={`sched-pos-${p.id}`} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-[#567079]">
+                    {existingDayRule
+                      ? `Sedang mengedit aturan aktif hari ${getDayNameId(schedDay)}.`
+                      : `Hari ${getDayNameId(schedDay)} belum punya pengecualian (masih ikut shift standar).`}
+                  </p>
+                </div>
+
+                {/* Pilih Hari */}
+                <div className="lg:col-span-8 space-y-1.5">
+                  <label className="block text-[11px] font-bold text-[#0f2a33]">
+                    Pilih Hari Berlaku
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WFH_DAY_OPTIONS.map((d) => {
+                      const active = schedDay === d.value;
+                      const hasRule = Boolean(
+                        selectedSchedPos?.workSchedules?.some(
+                          (s) => s.dayOfWeek === d.value
+                        )
+                      );
+                      return (
+                        <button
+                          key={`sched-day-${d.value}`}
+                          type="button"
+                          onClick={() => setSchedDay(d.value)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                            active
+                              ? "bg-[#007c92] text-white border-[#007c92] shadow-2xs"
+                              : "bg-white text-[#567079] border-[#bfeaf2] hover:bg-[#e6f7fa] hover:text-[#006b7f]"
+                          }`}
+                        >
+                          {hasRule && (
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                active ? "bg-amber-300" : "bg-emerald-500"
+                              }`}
+                            />
+                          )}
+                          {d.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Pilihan Mode: Pulang Lebih Cepat (Menit) vs Jam Masuk & Pulang Tetap */}
+              <div className="grid lg:grid-cols-2 gap-4">
+                <div className="bg-white border border-[#dceff4] rounded-2xl p-4 space-y-3">
+                  <label className="flex items-center gap-2 text-xs font-extrabold text-[#0f2a33] cursor-pointer">
+                    <input
+                      type="radio"
+                      name="schedMode"
+                      checked={schedMode === "EARLY_OUT"}
+                      onChange={() => setSchedMode("EARLY_OUT")}
+                      className="w-4 h-4 accent-[#007c92]"
+                    />
+                    Mode 1: Pulang Lebih Cepat (Menit dari Shift)
+                  </label>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {[15, 30, 45, 60].map((m) => (
+                      <button
+                        key={`early-${m}`}
+                        type="button"
+                        disabled={schedMode !== "EARLY_OUT"}
+                        onClick={() => setSchedEarlyMinutes(String(m))}
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold border transition disabled:opacity-45 ${
+                          schedMode === "EARLY_OUT" &&
+                          Number(schedEarlyMinutes) === m
+                            ? "bg-[#007c92] text-white border-[#007c92]"
+                            : "bg-white text-[#567079] border-[#bfeaf2] hover:bg-[#e6f7fa]"
+                        }`}
+                      >
+                        -{m} menit
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2 text-xs">
+                    <label className="font-semibold text-[#567079] shrink-0">
+                      Kustom:
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={480}
+                      disabled={schedMode !== "EARLY_OUT"}
+                      value={schedEarlyMinutes}
+                      onChange={(e) => setSchedEarlyMinutes(e.target.value)}
+                      className="w-24 rounded-xl border border-[#bfeaf2] bg-white px-3 py-1.5 font-mono font-bold text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 disabled:opacity-50"
+                    />
+                    <span className="text-[11px] text-[#567079]">
+                      menit lebih cepat sebelum jam pulang shift
+                    </span>
+                  </div>
+                </div>
+
+                <div className="bg-white border border-[#dceff4] rounded-2xl p-4 space-y-3">
+                  <label className="flex items-center gap-2 text-xs font-extrabold text-[#0f2a33] cursor-pointer">
+                    <input
+                      type="radio"
+                      name="schedMode"
+                      checked={schedMode === "CUSTOM_TIME"}
+                      onChange={() => setSchedMode("CUSTOM_TIME")}
+                      className="w-4 h-4 accent-[#007c92]"
+                    />
+                    Mode 2: Tentukan Jam Masuk &amp; Pulang Khusus
+                  </label>
+
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#567079] mb-1">
+                        Jam Masuk Khusus (opsional)
+                      </label>
+                      <input
+                        type="time"
+                        disabled={schedMode !== "CUSTOM_TIME"}
+                        value={schedCustomStart}
+                        onChange={(e) => setSchedCustomStart(e.target.value)}
+                        className="w-full rounded-xl border border-[#bfeaf2] bg-white px-3 py-1.5 font-mono font-bold text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 disabled:opacity-50"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#567079] mb-1">
+                        Jam Pulang Khusus (WIB)
+                      </label>
+                      <input
+                        type="time"
+                        disabled={schedMode !== "CUSTOM_TIME"}
+                        value={schedCustomEnd}
+                        onChange={(e) => setSchedCustomEnd(e.target.value)}
+                        className="w-full rounded-xl border border-[#bfeaf2] bg-white px-3 py-1.5 font-mono font-bold text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 disabled:opacity-50"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#567079]">
+                    Kosongkan Jam Masuk jika hanya jam pulang yang berubah pada
+                    hari tersebut.
+                  </p>
+                </div>
+              </div>
+
+              {/* Pratinjau Jam Efektif + Catatan + Tombol Simpan/Hapus */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="font-bold text-[#0f2a33]">
+                    Pratinjau {getDayNameId(schedDay)}:
+                  </span>
+                  {previewShifts.map((s) => {
+                    const dummyDate = `2026-12-${20 + schedDay}`; // tanggal sesuai hari (0=Min..6=Sab)
+                    const resolved = resolveEffectiveShiftTimes(
+                      s,
+                      [draftRule],
+                      dummyDate
+                    );
+                    if (!resolved) return null;
+                    return (
+                      <span
+                        key={`prev-${s.id}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#bfeaf2] text-[#0f2a33]"
+                      >
+                        <strong className="text-[#007c92]">{s.name}:</strong>
+                        <span className="font-mono text-[#567079] line-through">
+                          {s.startTime}-{s.endTime}
+                        </span>
+                        <span>&rarr;</span>
+                        <span className="font-mono font-extrabold text-emerald-700">
+                          {resolved.startTime}-{resolved.endTime} WIB
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {existingDayRule && schedPosId && (
+                    <button
+                      type="button"
+                      disabled={deletingSched || savingSched}
+                      onClick={() =>
+                        deleteWorkSchedule(Number(schedPosId), schedDay)
+                      }
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold transition disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {deletingSched ? "Menghapus..." : "Hapus Aturan Hari Ini"}
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={savingSched || !schedPosId}
+                    className="px-5 py-2.5 rounded-full bg-[#007c92] hover:bg-[#00687a] text-white text-xs font-extrabold shadow-xs transition disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {savingSched
+                      ? "Menyimpan..."
+                      : `Simpan Jadwal ${getDayNameId(schedDay)}`}
+                  </button>
+                </div>
+              </div>
+
+              {allRulesFlat.length > 0 && (
+                <div className="pt-3 border-t border-[#dceff4] flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold text-[#567079]">
+                    Aturan Aktif Tersimpan:
+                  </span>
+                  {allRulesFlat.map(({ positionId, positionName, rule }) => (
+                    <button
+                      key={`rule-pill-${positionId}-${rule.dayOfWeek}`}
+                      type="button"
+                      onClick={() => {
+                        setSchedPosId(positionId);
+                        setSchedDay(rule.dayOfWeek);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                        schedPosId === positionId && schedDay === rule.dayOfWeek
+                          ? "bg-[#007c92] text-white border-[#007c92]"
+                          : "bg-white text-[#0f2a33] border-[#bfeaf2] hover:bg-[#e6f7fa]"
+                      }`}
+                    >
+                      <span>
+                        {positionName} &bull; {getDayNameId(rule.dayOfWeek)}:
+                      </span>
+                      <span className="font-mono">
+                        {formatWorkScheduleSummary(rule)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </form>
+          </section>
+        );
+      })()}
+
       {/* Section Pengaturan Push Notifikasi Global */}
       <section
         style={{ animationDelay: "160ms" }}
@@ -983,6 +1468,9 @@ export default function AdminShiftAndPositionPage() {
                   Hari Libur
                 </th>
                 <th className="text-center px-4 py-3.5 font-bold">
+                  Jam Khusus
+                </th>
+                <th className="text-center px-4 py-3.5 font-bold">
                   Jumlah Karyawan
                 </th>
                 <th className="text-center px-5 py-3.5 font-bold">Aksi</th>
@@ -991,7 +1479,7 @@ export default function AdminShiftAndPositionPage() {
             <tbody className="divide-y divide-[#eef6f8]">
               {positions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-[#567079]">
+                  <td colSpan={8} className="p-8 text-center text-[#567079]">
                     Belum ada master jabatan terdaftar.
                   </td>
                 </tr>
@@ -1050,6 +1538,25 @@ export default function AdminShiftAndPositionPage() {
                           <CalendarOff className="w-3 h-3" />
                           {formatWfhDaysLabel(p.offDays)}
                         </span>
+                      ) : (
+                        <span className="text-[11px] text-[#567079]">
+                          Ikut Shift
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5 text-center">
+                      {p.workSchedules && p.workSchedules.length > 0 ? (
+                        <div className="flex flex-wrap justify-center gap-1">
+                          {p.workSchedules.map((ws) => (
+                            <span
+                              key={`tbl-ws-${p.id}-${ws.dayOfWeek}`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap"
+                            >
+                              {getDayNameId(ws.dayOfWeek)}:{" "}
+                              {formatWorkScheduleSummary(ws)}
+                            </span>
+                          ))}
+                        </div>
                       ) : (
                         <span className="text-[11px] text-[#567079]">
                           Ikut Shift

@@ -122,6 +122,8 @@ export async function PATCH(
       data.boundDeviceFingerprint = null;
       data.boundDeviceName = null;
       data.deviceBoundAt = null;
+      data.pwaInstalledAt = null;
+      data.pwaPlatform = null;
     }
 
     const updated = await prisma.user.update({
@@ -139,6 +141,8 @@ export async function PATCH(
         boundDeviceId: true,
         boundDeviceName: true,
         deviceBoundAt: true,
+        pwaInstalledAt: true,
+        pwaPlatform: true,
         isActive: true,
         positionId: true,
         siteId: true,

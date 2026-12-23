@@ -40,17 +40,36 @@ enum LeaveStatus {
 }
 
 model Position {
-  id                 Int      @id @default(autoincrement())
-  name               String   @unique @db.VarChar(100)
-  allowOutsideRadius Boolean  @default(false)
-  wfhDays            String?  @db.VarChar(50)
-  offDays            String?  @db.VarChar(50)
-  description        String?  @db.VarChar(255)
+  id                 Int                    @id @default(autoincrement())
+  name               String                 @unique @db.VarChar(100)
+  allowOutsideRadius Boolean                @default(false)
+  wfhDays            String?                @db.VarChar(50)
+  offDays            String?                @db.VarChar(50)
+  description        String?                @db.VarChar(255)
   users              User[]
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  workSchedules      PositionWorkSchedule[]
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
 
   @@map("positions")
+}
+
+model PositionWorkSchedule {
+  id              Int      @id @default(autoincrement())
+  positionId      Int
+  position        Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  dayOfWeek       Int      // 0=Minggu .. 5=Jumat .. 6=Sabtu (WIB)
+  mode            String   @default("EARLY_OUT") @db.VarChar(20) // "EARLY_OUT" | "CUSTOM_TIME"
+  earlyOutMinutes Int?
+  customStartTime String?  @db.VarChar(10)
+  customEndTime   String?  @db.VarChar(10)
+  notes           String?  @db.VarChar(150)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([positionId, dayOfWeek])
+  @@index([positionId])
+  @@map("position_work_schedules")
 }
 
 model Site {

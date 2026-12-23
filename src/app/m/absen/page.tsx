@@ -32,6 +32,8 @@ interface ShiftOption {
   startTime: string;
   endTime: string;
   isOvernight: boolean;
+  isCustomSchedule?: boolean;
+  ruleSummary?: string | null;
 }
 
 interface DashboardState {
@@ -50,6 +52,8 @@ interface DashboardState {
     shift: ShiftOption | null;
   };
   availableShifts?: ShiftOption[];
+  effectiveShift?: ShiftOption | null;
+  defaultEffectiveShift?: ShiftOption | null;
   isWfhAllowedToday?: boolean;
   wfhScheduleLabel?: string;
   isHolidayToday?: boolean;
@@ -548,15 +552,17 @@ export default function MobileAbsenPage() {
 
   const availableShifts = info?.availableShifts ?? [];
   const chosenShift =
-    availableShifts.find((s) => s.id === selectedShiftId) ?? info?.user.shift;
+    availableShifts.find((s) => s.id === selectedShiftId) ??
+    info?.defaultEffectiveShift ??
+    info?.user.shift;
   const activeShiftDisplay = isCheckOut
-    ? activeAtt?.shift ?? info?.user.shift
+    ? info?.effectiveShift ?? activeAtt?.shift ?? info?.user.shift
     : chosenShift;
 
   return (
     <div className="p-4 space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <div>
           <h1 className="text-lg font-extrabold text-[#0f2a33]">
             {isCheckOut ? "Absen Pulang" : "Absen Masuk"}
@@ -566,6 +572,12 @@ export default function MobileAbsenPage() {
               ? `${activeShiftDisplay.name} (${activeShiftDisplay.startTime} - ${activeShiftDisplay.endTime})`
               : "Pastikan lokasi & selfie jelas"}
           </p>
+          {activeShiftDisplay?.isCustomSchedule &&
+            activeShiftDisplay.ruleSummary && (
+              <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800">
+                {activeShiftDisplay.ruleSummary}
+              </span>
+            )}
         </div>
         {isCheckOut && activeAtt?.checkInTime && (
           <span className="text-[11px] font-semibold bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2] px-2.5 py-1 rounded-full">

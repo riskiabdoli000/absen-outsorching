@@ -8,6 +8,7 @@ import {
   toWibShiftedDate,
 } from "@/lib/time";
 import { parseWfhDays } from "@/lib/wfh";
+import { resolveEffectiveShiftTimes } from "@/lib/work-schedule";
 import {
   ensureVapidConfigured,
   getNotificationSettings,
@@ -78,6 +79,15 @@ export async function runPushReminderCycle(
         select: {
           name: true,
           offDays: true,
+          workSchedules: {
+            select: {
+              dayOfWeek: true,
+              mode: true,
+              earlyOutMinutes: true,
+              customStartTime: true,
+              customEndTime: true,
+            },
+          },
         },
       },
       shift: {
@@ -193,26 +203,38 @@ export async function runPushReminderCycle(
     ) {
       const candidateShifts = isSecurity
         ? [
-            { name: "Security Shift Pagi", startTime: "08:00", tolerance: 30 },
-            { name: "Security Shift Malam", startTime: "20:00", tolerance: 30 },
+            {
+              name: "Security Shift Pagi",
+              startTime: "08:00",
+              endTime: "20:00",
+              isOvernight: false,
+              lateToleranceMinutes: 30,
+            },
+            {
+              name: "Security Shift Malam",
+              startTime: "20:00",
+              endTime: "08:00",
+              isOvernight: true,
+              lateToleranceMinutes: 30,
+            },
           ]
         : user.shift
-          ? [
-              {
-                name: user.shift.name,
-                startTime: user.shift.startTime,
-                tolerance: user.shift.lateToleranceMinutes,
-              },
-            ]
+          ? [user.shift]
           : [];
 
+      const effectiveCandidates = candidateShifts
+        .map((s) =>
+          resolveEffectiveShiftTimes(s, user.position?.workSchedules, now)
+        )
+        .filter((s): s is NonNullable<typeof s> => s !== null);
+
       if (!hasLog(todayDate, "CHECK_IN_REMINDER")) {
-        const matchedShift = candidateShifts.find((s) => {
+        const matchedShift = effectiveCandidates.find((s) => {
           const startMin = parseTimeToMinutes(s.startTime);
           const targetMin = startMin - setting.checkInMinutesBefore;
           return (
             currentWibMin >= targetMin &&
-            currentWibMin <= startMin + s.tolerance
+            currentWibMin <= startMin + s.lateToleranceMinutes
           );
         });
 
@@ -247,13 +269,24 @@ export async function runPushReminderCycle(
     // 2. Pengingat ABSEN PULANG (jika sudah check-in namun belum check-out)
     if (setting.checkOutEnabled) {
       const openAtt = openToday || openYesterdayOvernight;
-      const activeShift = openAtt?.shift ?? user.shift;
+      const baseShift = openAtt?.shift ?? user.shift;
+      const effectiveOutShift = openAtt
+        ? resolveEffectiveShiftTimes(
+            baseShift,
+            user.position?.workSchedules,
+            openAtt.date
+          )
+        : null;
 
-      if (openAtt && activeShift && !hasLog(openAtt.date, "CHECK_OUT_REMINDER")) {
-        const endMin = parseTimeToMinutes(activeShift.endTime);
+      if (
+        openAtt &&
+        effectiveOutShift &&
+        !hasLog(openAtt.date, "CHECK_OUT_REMINDER")
+      ) {
+        const endMin = parseTimeToMinutes(effectiveOutShift.endTime);
         const wibOffsetMs = 7 * 60 * 60 * 1000;
         const attMidnightUtcMs = openAtt.date.getTime() - wibOffsetMs;
-        const overnightOffsetMs = activeShift.isOvernight
+        const overnightOffsetMs = effectiveOutShift.isOvernight
           ? 24 * 60 * 60 * 1000
           : 0;
         const shiftEndUtcMs =
@@ -266,8 +299,8 @@ export async function runPushReminderCycle(
         if (nowMs >= remindFromMs && nowMs <= remindUntilMs) {
           const outText =
             setting.checkOutMinutesBefore > 0
-              ? `${setting.checkOutMinutesBefore} menit lagi jam pulang (${activeShift.endTime} WIB)`
-              : `jam pulang (${activeShift.endTime} WIB) telah tiba`;
+              ? `${setting.checkOutMinutesBefore} menit lagi jam pulang (${effectiveOutShift.endTime} WIB)`
+              : `jam pulang (${effectiveOutShift.endTime} WIB) telah tiba`;
           const res = await sendPushToSubscriptions(user.pushSubscriptions, {
             title: "Pengingat Absen Pulang — Kito Hadir",
             body: `Halo ${user.name}, ${outText}. Jangan lupa melakukan absen pulang.`,

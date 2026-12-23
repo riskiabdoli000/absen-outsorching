@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { INDONESIA_HOLIDAYS } from "@/lib/holidays";
 import { getWibDateString, parseDateOnly } from "@/lib/time";
 import { parseWfhDays } from "@/lib/wfh";
+import { resolveEffectiveShiftTimes } from "@/lib/work-schedule";
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 const AUTO_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
@@ -131,12 +132,22 @@ export async function processAlphaForRange(params: {
             id: true,
             name: true,
             offDays: true,
+            workSchedules: {
+              select: {
+                dayOfWeek: true,
+                mode: true,
+                earlyOutMinutes: true,
+                customStartTime: true,
+                customEndTime: true,
+              },
+            },
           },
         },
         shift: {
           select: {
             id: true,
             name: true,
+            startTime: true,
             endTime: true,
             isOvernight: true,
           },
@@ -220,9 +231,19 @@ export async function processAlphaForRange(params: {
         continue;
       }
 
-      const effectiveShift = isSecurity
-        ? { endTime: "08:00", isOvernight: true }
+      const baseShift = isSecurity
+        ? {
+            name: "Security Shift Malam",
+            startTime: "20:00",
+            endTime: "08:00",
+            isOvernight: true,
+          }
         : emp.shift;
+      const effectiveShift = resolveEffectiveShiftTimes(
+        baseShift,
+        emp.position?.workSchedules,
+        dateStr
+      );
 
       if (
         params.onlyFinishedShifts &&

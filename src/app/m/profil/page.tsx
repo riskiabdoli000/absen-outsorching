@@ -23,6 +23,12 @@ import {
 } from "lucide-react";
 import { getAvatarImage } from "@/lib/avatar";
 import { formatWfhDaysLabel, parseWfhDays } from "@/lib/wfh";
+import {
+  formatWorkScheduleSummary,
+  getDayNameId,
+  type EffectiveShiftResult,
+  type PositionWorkScheduleRule,
+} from "@/lib/work-schedule";
 import AvatarPickerModal from "@/components/AvatarPickerModal";
 import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
@@ -39,6 +45,7 @@ interface UserProfile {
     name: string;
     wfhDays?: string | null;
     offDays?: string | null;
+    workSchedules?: PositionWorkScheduleRule[];
   } | null;
   site: {
     name: string;
@@ -91,6 +98,8 @@ function subtractMinutesFromTime(hhmm: string, mins: number): string {
 export default function MobileProfilePage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [effectiveShift, setEffectiveShift] =
+    useState<EffectiveShiftResult | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [pushState, setPushState] = useState<PushConfigState>({
@@ -175,6 +184,7 @@ export default function MobileProfilePage() {
         .then((r) => r.json())
         .then((json) => {
           if (json.user) setUser(json.user);
+          if (json.effectiveShift) setEffectiveShift(json.effectiveShift);
         }),
       loadPushStatus(),
     ]).finally(() => setLoading(false));
@@ -528,23 +538,53 @@ export default function MobileProfilePage() {
           }
 
           return (
-            <div className="rounded-2xl bg-cyan-50/75 backdrop-blur-md border border-cyan-200/60 p-3.5 flex items-center justify-between gap-3">
-              <div>
-                <p className="font-bold text-[#0f2a33] flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-[#007c92]" />
-                  {user?.shift?.name || "Shift Belum Diatur"}
-                </p>
-                {user?.shift && (
-                  <p className="text-[11px] text-[#007c92] mt-0.5">
-                    Toleransi terlambat {user.shift.lateToleranceMinutes} menit
+            <div className="rounded-2xl bg-cyan-50/75 backdrop-blur-md border border-cyan-200/60 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-bold text-[#0f2a33] flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-[#007c92]" />
+                    {user?.shift?.name || "Shift Belum Diatur"}
                   </p>
+                  {user?.shift && (
+                    <p className="text-[11px] text-[#007c92] mt-0.5">
+                      Toleransi terlambat {user.shift.lateToleranceMinutes}{" "}
+                      menit
+                    </p>
+                  )}
+                </div>
+                {user?.shift && (
+                  <div className="text-right shrink-0">
+                    <span className="inline-block font-mono font-extrabold text-[#0f2a33] text-sm bg-white/85 px-2.5 py-1 rounded-xl border border-white">
+                      {effectiveShift
+                        ? `${effectiveShift.startTime} - ${effectiveShift.endTime}`
+                        : `${user.shift.startTime} - ${user.shift.endTime}`}
+                    </span>
+                    {effectiveShift?.isCustomSchedule && (
+                      <p className="text-[10px] font-bold text-amber-700 mt-1">
+                        Hari ini ({effectiveShift.dayName})
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
-              {user?.shift && (
-                <span className="font-mono font-extrabold text-[#0f2a33] text-sm bg-white/85 px-2.5 py-1 rounded-xl border border-white shrink-0">
-                  {user.shift.startTime} - {user.shift.endTime}
-                </span>
-              )}
+
+              {user?.position?.workSchedules &&
+                user.position.workSchedules.length > 0 && (
+                  <div className="pt-2 border-t border-cyan-200/50 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-bold text-[#567079]">
+                      Jam Khusus:
+                    </span>
+                    {user.position.workSchedules.map((ws) => (
+                      <span
+                        key={`prof-ws-${ws.dayOfWeek}`}
+                        className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800"
+                      >
+                        {getDayNameId(ws.dayOfWeek)}:{" "}
+                        {formatWorkScheduleSummary(ws)}
+                      </span>
+                    ))}
+                  </div>
+                )}
             </div>
           );
         })()}
@@ -604,10 +644,10 @@ export default function MobileProfilePage() {
                 <strong className="text-[#007c92]">
                   {pushState.checkInMinutesBefore} menit sebelum jam kerja
                 </strong>
-                {user?.shift &&
-                !(user.position?.name || "").toLowerCase().includes("security")
+                {(effectiveShift || user?.shift) &&
+                !(user?.position?.name || "").toLowerCase().includes("security")
                   ? ` (pukul ${subtractMinutesFromTime(
-                      user.shift.startTime,
+                      (effectiveShift ?? user!.shift)!.startTime,
                       pushState.checkInMinutesBefore
                     )} WIB)`
                   : ""}

@@ -15,10 +15,6 @@ export async function POST(request: NextRequest) {
       ? String(body.platform).slice(0, 50)
       : "standalone";
 
-    if (!isStandalone) {
-      return NextResponse.json({ recorded: false });
-    }
-
     const existing = await prisma.user.findUnique({
       where: { id: session.userId },
       select: { pwaInstalledAt: true, pwaPlatform: true },
@@ -29,6 +25,19 @@ export async function POST(request: NextRequest) {
         { error: "User tidak ditemukan." },
         { status: 404 }
       );
+    }
+
+    if (!isStandalone) {
+      if (existing.pwaInstalledAt !== null || existing.pwaPlatform !== null) {
+        await prisma.user.update({
+          where: { id: session.userId },
+          data: {
+            pwaInstalledAt: null,
+            pwaPlatform: null,
+          },
+        });
+      }
+      return NextResponse.json({ recorded: false });
     }
 
     if (!existing.pwaInstalledAt || existing.pwaPlatform !== platform) {
