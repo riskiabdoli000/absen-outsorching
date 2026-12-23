@@ -743,8 +743,15 @@ export default function AdminKaryawanPage() {
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={16}
                   value={form.nik}
-                  onChange={(e) => setForm({ ...form, nik: e.target.value })}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      nik: e.target.value.replace(/\D/g, "").slice(0, 16),
+                    })
+                  }
                   required
                   className="w-full rounded-2xl border border-[#bfeaf2] bg-white px-3.5 py-2 font-mono text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 focus:border-[#008fa6]"
                 />
