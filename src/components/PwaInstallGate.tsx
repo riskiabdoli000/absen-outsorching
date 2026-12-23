@@ -40,7 +40,7 @@ export default function PwaInstallGate({
   const [installing, setInstalling] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const reportedRef = useRef(false);
+  const lastReportedRef = useRef<boolean | null>(null);
 
   useEffect(() => {
     if (!mounted) return;
@@ -55,19 +55,36 @@ export default function PwaInstallGate({
     }
   }, [mounted]);
 
-  // Laporkan ke server saat karyawan membuka aplikasi dalam mode terinstal (standalone)
+  // Sinkronkan status PWA ke server: catat saat dibuka via aplikasi (standalone)
+  // dan reset saat dibuka ulang lewat browser biasa (kecuali mode dev bypass / diblokir perangkat lain)
   useEffect(() => {
-    if (!mounted || !isStandalone || reportedRef.current) return;
-    reportedRef.current = true;
+    if (!mounted || disabled) return;
+
+    let sessionBypassed = false;
+    if (IS_DEV_ENV) {
+      try {
+        sessionBypassed =
+          window.sessionStorage.getItem(DEV_BYPASS_KEY) === "1";
+      } catch {
+        // Abaikan error sessionStorage
+      }
+    }
+
+    if (!isStandalone && (devBypassed || sessionBypassed || justInstalled)) {
+      return;
+    }
+    if (lastReportedRef.current === isStandalone) return;
+    lastReportedRef.current = isStandalone;
+
     fetch("/api/employee/pwa-status", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        isStandalone: true,
+        isStandalone,
         platform: platformLabel,
       }),
     }).catch(() => {});
-  }, [mounted, isStandalone, platformLabel]);
+  }, [mounted, disabled, isStandalone, devBypassed, justInstalled, platformLabel]);
 
   if (!mounted || disabled || isStandalone || (IS_DEV_ENV && devBypassed)) {
     return null;

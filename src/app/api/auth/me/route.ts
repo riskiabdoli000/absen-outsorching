@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { resolveEffectiveShiftTimes } from "@/lib/work-schedule";
 
 export async function GET() {
   const session = await getSession();
@@ -31,6 +32,18 @@ export async function GET() {
           allowOutsideRadius: true,
           wfhDays: true,
           offDays: true,
+          workSchedules: {
+            orderBy: { dayOfWeek: "asc" },
+            select: {
+              id: true,
+              dayOfWeek: true,
+              mode: true,
+              earlyOutMinutes: true,
+              customStartTime: true,
+              customEndTime: true,
+              notes: true,
+            },
+          },
         },
       },
       site: {
@@ -62,11 +75,17 @@ export async function GET() {
   }
 
   const { boundDeviceId, ...safeUser } = user;
+  const effectiveShift = resolveEffectiveShiftTimes(
+    user.shift,
+    user.position?.workSchedules,
+    new Date()
+  );
 
   return NextResponse.json({
     user: {
       ...safeUser,
       hasBoundDevice: Boolean(boundDeviceId),
     },
+    effectiveShift,
   });
 }

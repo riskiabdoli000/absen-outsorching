@@ -10,6 +10,7 @@ import {
 } from "@/lib/time";
 import { formatWfhDaysLabel, isWfhScheduledToday } from "@/lib/wfh";
 import { getPositionHolidayToday } from "@/lib/holidays";
+import { resolveEffectiveShiftTimes } from "@/lib/work-schedule";
 
 export async function GET() {
   const session = await getSession();
@@ -35,6 +36,18 @@ export async function GET() {
           allowOutsideRadius: true,
           wfhDays: true,
           offDays: true,
+          workSchedules: {
+            orderBy: { dayOfWeek: "asc" },
+            select: {
+              id: true,
+              dayOfWeek: true,
+              mode: true,
+              earlyOutMinutes: true,
+              customStartTime: true,
+              customEndTime: true,
+              notes: true,
+            },
+          },
         },
       },
       site: {
@@ -106,7 +119,7 @@ export async function GET() {
 
   // Untuk petugas Security yang rolling shift, sediakan pilihan Shift Pagi & Malam
   const isSecurity = (user.position?.name ?? "").toLowerCase().includes("security");
-  const availableShifts = isSecurity
+  const rawAvailableShifts = isSecurity
     ? await prisma.shift.findMany({
         where: { name: { contains: "Security" } },
         select: {
@@ -120,6 +133,24 @@ export async function GET() {
         orderBy: { startTime: "asc" },
       })
     : [];
+
+  const availableShifts = rawAvailableShifts.map((sh) => {
+    const resolved = resolveEffectiveShiftTimes(
+      sh,
+      user.position?.workSchedules,
+      now
+    );
+    return resolved
+      ? {
+          ...sh,
+          startTime: resolved.startTime,
+          endTime: resolved.endTime,
+          isOvernight: resolved.isOvernight,
+          isCustomSchedule: resolved.isCustomSchedule,
+          ruleSummary: resolved.ruleSummary,
+        }
+      : sh;
+  });
 
   // Ringkasan bulan berjalan (WIB)
   const wibStr = getWibDateString(now);
@@ -222,9 +253,22 @@ export async function GET() {
     !holidayInfo.isHoliday && isWfhScheduledToday(user.position?.wfhDays, now);
   const wfhScheduleLabel = formatWfhDaysLabel(user.position?.wfhDays);
 
+  const effectiveShift = resolveEffectiveShiftTimes(
+    activeAttendance?.shift ?? (isSecurity ? null : user.shift),
+    user.position?.workSchedules,
+    activeAttendance?.date ?? now
+  );
+  const defaultEffectiveShift = resolveEffectiveShiftTimes(
+    user.shift,
+    user.position?.workSchedules,
+    now
+  );
+
   return NextResponse.json({
     user,
     availableShifts,
+    effectiveShift,
+    defaultEffectiveShift,
     isWfhAllowedToday,
     wfhScheduleLabel,
     isHolidayToday: holidayInfo.isHoliday,

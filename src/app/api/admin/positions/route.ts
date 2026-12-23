@@ -11,6 +11,9 @@ export async function GET() {
   const positions = await prisma.position.findMany({
     include: {
       _count: { select: { users: true } },
+      workSchedules: {
+        orderBy: { dayOfWeek: "asc" },
+      },
     },
     orderBy: { name: "asc" },
   });

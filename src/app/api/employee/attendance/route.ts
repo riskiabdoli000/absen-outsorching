@@ -10,6 +10,7 @@ import {
 import { deleteUploadedFile, saveBase64Image } from "@/lib/upload";
 import { isWfhScheduledToday } from "@/lib/wfh";
 import { getPositionHolidayToday } from "@/lib/holidays";
+import { resolveEffectiveShiftTimes } from "@/lib/work-schedule";
 import {
   DEVICE_COOKIE_NAME,
   evaluateAndBindEmployeeDevice,
@@ -80,7 +81,11 @@ export async function POST(request: NextRequest) {
       include: {
         site: true,
         shift: true,
-        position: true,
+        position: {
+          include: {
+            workSchedules: true,
+          },
+        },
       },
     });
 
@@ -466,11 +471,16 @@ export async function POST(request: NextRequest) {
         `in-${user.nik}`
       );
 
-      const late = activeShift
+      const effectiveInShift = resolveEffectiveShiftTimes(
+        activeShift,
+        user.position?.workSchedules,
+        now
+      );
+      const late = effectiveInShift
         ? isCheckInLate(
             now,
-            activeShift.startTime,
-            activeShift.lateToleranceMinutes
+            effectiveInShift.startTime,
+            effectiveInShift.lateToleranceMinutes
           )
         : false;
 

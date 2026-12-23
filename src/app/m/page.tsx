@@ -36,6 +36,15 @@ interface DashboardData {
   isHolidayToday?: boolean;
   holidayReason?: string | null;
   offDaysLabel?: string;
+  effectiveShift?: {
+    id?: number;
+    name: string;
+    startTime: string;
+    endTime: string;
+    isOvernight: boolean;
+    isCustomSchedule?: boolean;
+    ruleSummary?: string | null;
+  } | null;
   activeAttendance: {
     id: number;
     date: string;
@@ -187,13 +196,21 @@ export default function MobileHomePage() {
   const isSecurity = (user.position?.name ?? "")
     .toLowerCase()
     .includes("security");
-  const displayShift = activeAttendance?.shift ?? (isSecurity ? null : user.shift);
+  const displayShift =
+    data.effectiveShift ??
+    activeAttendance?.shift ??
+    (isSecurity ? null : user.shift);
   const heroSubtitle = isLiburMarkedToday
     ? `${user.position?.name || "Security"} • Jadwal libur rolling hari ini telah tercatat`
     : isHolidayToday
       ? `${user.position?.name || "Outsourcing"} • Libur rutin (${data.offDaysLabel || "Sabtu, Minggu"}) — Tidak perlu absen hari ini`
       : displayShift
-        ? `${user.position?.name || "Outsourcing"} • ${displayShift.name} (${displayShift.startTime} - ${displayShift.endTime})`
+        ? `${user.position?.name || "Outsourcing"} • ${displayShift.name} (${displayShift.startTime} - ${displayShift.endTime})${
+            data.effectiveShift?.isCustomSchedule &&
+            data.effectiveShift.ruleSummary
+              ? ` • ${data.effectiveShift.ruleSummary}`
+              : ""
+          }`
         : isSecurity
           ? `${user.position?.name || "Security"} • Rolling Shift (08:00 - 20:00 / 20:00 - 08:00)`
           : `${user.position?.name || "Outsourcing"} • ${user.site?.name || "BBPOM Palembang"}`;

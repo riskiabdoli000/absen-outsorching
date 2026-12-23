@@ -664,14 +664,14 @@ export default function AdminKaryawanPage() {
                           </button>
                           <button
                             type="button"
-                            disabled={!u.hasBoundDevice}
+                            disabled={!u.hasBoundDevice && !u.pwaInstalledAt}
                             onClick={() => {
                               setResetDeviceTarget(u);
                               setResetDeviceError(null);
                             }}
                             title={
-                              u.hasBoundDevice
-                                ? "Reset ikatan perangkat HP"
+                              u.hasBoundDevice || u.pwaInstalledAt
+                                ? "Reset ikatan perangkat HP & status PWA"
                                 : "Belum ada perangkat terikat"
                             }
                             className="p-2 rounded-xl bg-[#e6f7fa] hover:bg-[#cfeef5] text-[#007c92] border border-[#bfeaf2] transition shadow-2xs disabled:opacity-40 disabled:pointer-events-none"
@@ -1048,11 +1048,12 @@ export default function AdminKaryawanPage() {
                 <span className="font-bold text-[#0f2a33]">
                   {resetDeviceTarget.boundDeviceName || "terdaftar"}
                 </span>{" "}
-                untuk{" "}
+                serta riwayat instalasi PWA untuk{" "}
                 <span className="font-bold text-[#0f2a33]">
                   {resetDeviceTarget.name}
                 </span>{" "}
-                akan dilepas agar dapat mengikat HP baru saat login berikutnya.
+                akan direset agar dapat mengikat HP dan status instalasi baru
+                saat login berikutnya.
               </p>
             </div>
 
