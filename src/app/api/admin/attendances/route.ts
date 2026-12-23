@@ -116,26 +116,76 @@ export async function GET(request: Request) {
     where.user = userFilter;
   }
 
-  const [totalCount, groupedStatus, dinasCount, deviceMismatchCount] =
-    await Promise.all([
-      prisma.attendance.count({ where }),
-      prisma.attendance.groupBy({
-        by: ["status"],
-        where,
-        _count: { _all: true },
-      }),
-      prisma.attendance.count({
-        where: {
-          ...where,
-          isOutsideRadius: true,
-          isWfh: false,
-          status: { in: ["HADIR", "TERLAMBAT"] },
-        },
-      }),
-      prisma.attendance.count({
-        where: { ...where, isDeviceMismatch: true },
-      }),
-    ]);
+  const carryOverWhere: Prisma.AttendanceWhereInput = {
+    date: {
+      gte: new Date(startDate.getTime() - 86400000),
+      lt: endDate,
+    },
+    checkInTime: { not: null },
+    shift: { isOvernight: true },
+    status: { in: ["HADIR", "TERLAMBAT"] },
+    ...(parsedSiteId !== null ? { siteId: parsedSiteId } : {}),
+    ...(Object.keys(userFilter).length > 0 ? { user: userFilter } : {}),
+  };
+
+  const [
+    totalCount,
+    groupedStatus,
+    dinasCount,
+    deviceMismatchCount,
+    rawCarryOvers,
+  ] = await Promise.all([
+    prisma.attendance.count({ where }),
+    prisma.attendance.groupBy({
+      by: ["status"],
+      where,
+      _count: { _all: true },
+    }),
+    prisma.attendance.count({
+      where: {
+        ...where,
+        isOutsideRadius: true,
+        isWfh: false,
+        status: { in: ["HADIR", "TERLAMBAT"] },
+      },
+    }),
+    prisma.attendance.count({
+      where: { ...where, isDeviceMismatch: true },
+    }),
+    !exportAll && (!status || status === "all" || status === "HADIR" || status === "TERLAMBAT")
+      ? prisma.attendance.findMany({
+          where: carryOverWhere,
+          include: {
+            user: {
+              select: {
+                id: true,
+                nik: true,
+                name: true,
+                position: { select: { id: true, name: true } },
+              },
+            },
+            deviceOwner: {
+              select: { id: true, nik: true, name: true },
+            },
+            site: { select: { id: true, name: true } },
+            shift: { select: { id: true, name: true, startTime: true, endTime: true } },
+          },
+          orderBy: [{ date: "desc" }, { checkInTime: "desc" }],
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const overnightCarryOvers = rawCarryOvers.filter((r) => {
+    const startWib = r.date.toISOString().slice(0, 10);
+    if (r.checkOutTime) {
+      const outWib = getWibDateString(r.checkOutTime);
+      return outWib >= startDateStr && outWib <= endDateStr && outWib !== startWib;
+    }
+    const nextWib = new Date(r.date.getTime() + 86400000)
+      .toISOString()
+      .slice(0, 10);
+    return nextWib >= startDateStr && nextWib <= endDateStr;
+  });
 
   const totalPages = Math.max(1, Math.ceil(totalCount / limit));
   const page = Number.isFinite(rawPage)
@@ -172,6 +222,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     attendances,
+    overnightCarryOvers,
     pagination: {
       page,
       limit,

@@ -256,6 +256,16 @@ export default function MobileHistoryPage() {
   );
   const selectedDow = selectedUtc.getUTCDay();
   const selectedRecord = recordByDate.get(selectedDate) ?? null;
+  const overnightCheckoutForSelectedDate = useMemo(() => {
+    return (
+      records.find(
+        (r) =>
+          r.checkOutTime &&
+          r.date.slice(0, 10) !== selectedDate &&
+          getWibDateString(new Date(r.checkOutTime)) === selectedDate
+      ) ?? null
+    );
+  }, [records, selectedDate]);
   const selectedHoliday = getHolidayLabel(
     selectedDate,
     selectedDow,
@@ -501,12 +511,27 @@ export default function MobileHistoryPage() {
             <span className="text-[11px] font-bold px-2.5 py-1 rounded-full border bg-rose-50 text-rose-700 border-rose-200 shrink-0">
               Libur
             </span>
+          ) : overnightCheckoutForSelectedDate ? (
+            <span className="text-[11px] font-bold px-2.5 py-1 rounded-full border bg-indigo-50 text-indigo-700 border-indigo-200 shrink-0">
+              Lepas Piket Malam
+            </span>
           ) : (
             <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 shrink-0">
               Tidak Ada Catatan
             </span>
           )}
         </div>
+
+        {!selectedRecord && overnightCheckoutForSelectedDate && (
+          <div className="rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-2 text-xs text-indigo-950">
+            <strong>Pulang Shift Malam Kemarin:</strong> Anda menyelesaikan
+            dinas {overnightCheckoutForSelectedDate.shift?.name ?? "Shift Malam"}{" "}
+            (masuk{" "}
+            {formatTimeWib(overnightCheckoutForSelectedDate.checkInTime)} &rarr;
+            pulang pagi ini{" "}
+            {formatTimeWib(overnightCheckoutForSelectedDate.checkOutTime)} WIB).
+          </div>
+        )}
 
         {selectedRecord ? (
           <>
@@ -526,6 +551,13 @@ export default function MobileHistoryPage() {
                 <p className="text-sm font-bold font-mono text-slate-900 mt-0.5">
                   {formatTimeWib(selectedRecord.checkOutTime)}
                 </p>
+                {selectedRecord.checkOutTime &&
+                  getWibDateString(new Date(selectedRecord.checkOutTime)) !==
+                    selectedRecord.date.slice(0, 10) && (
+                    <p className="text-[9px] font-bold text-indigo-700 mt-0.5">
+                      +1 hari
+                    </p>
+                  )}
               </div>
               <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-100">
                 <p className="text-[10px] text-slate-500">Durasi</p>

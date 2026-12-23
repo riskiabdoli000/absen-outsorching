@@ -54,6 +54,12 @@ interface DashboardState {
   availableShifts?: ShiftOption[];
   effectiveShift?: ShiftOption | null;
   defaultEffectiveShift?: ShiftOption | null;
+  yesterdayCompletedOvernight?: {
+    dateStr: string;
+    shiftName: string;
+    checkInTimeLabel: string;
+    checkOutTimeLabel: string;
+  } | null;
   isWfhAllowedToday?: boolean;
   wfhScheduleLabel?: string;
   isHolidayToday?: boolean;
@@ -910,6 +916,21 @@ export default function MobileAbsenPage() {
                   </p>
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* Info Lepas Piket Shift Malam Kemarin */}
+          {!isCheckOut && info?.yesterdayCompletedOvernight && (
+            <div className="rounded-2xl bg-indigo-50/90 border border-indigo-200 px-3.5 py-2.5 text-[11px] text-indigo-950 leading-relaxed">
+              <strong className="text-indigo-800">
+                Lepas Piket Shift Malam Kemarin:
+              </strong>{" "}
+              Absensi {info.yesterdayCompletedOvernight.shiftName} Anda (masuk{" "}
+              {info.yesterdayCompletedOvernight.checkInTimeLabel} &rarr; pulang{" "}
+              {info.yesterdayCompletedOvernight.checkOutTimeLabel} WIB) sudah
+              tercatat lengkap. Jika hari ini giliran libur, pilih tab{" "}
+              <strong>Libur</strong> (atau tidak perlu absen jika kuota jaga
+              sudah terisi).
             </div>
           )}
 

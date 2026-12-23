@@ -159,9 +159,33 @@ export async function GET(request: NextRequest) {
 
   const attByUser = new Map(todayAttendances.map((a) => [a.userId, a]));
 
-  const isHolidayForEmployee = (emp: (typeof employees)[number]) =>
-    getPositionHolidayToday(emp.position?.offDays, now, emp.position?.name)
-      .isHoliday;
+  const secWorkingTodayCount = todayAttendances.filter((a) => {
+    const isSec = (a.user?.position?.name ?? "")
+      .toLowerCase()
+      .includes("security");
+    const isWorking =
+      a.status === "HADIR" ||
+      a.status === "TERLAMBAT" ||
+      a.status === "IZIN" ||
+      a.status === "SAKIT" ||
+      a.status === "CUTI";
+    return isSec && isWorking;
+  }).length;
+
+  const isHolidayForEmployee = (emp: (typeof employees)[number]) => {
+    const baseHoliday = getPositionHolidayToday(
+      emp.position?.offDays,
+      now,
+      emp.position?.name
+    ).isHoliday;
+    if (baseHoliday) return true;
+    const isSecurity = (emp.position?.name ?? "")
+      .toLowerCase()
+      .includes("security");
+    // Jika kuota harian Security (2 Pagi + 2 Malam = 4 orang) sudah terpenuhi,
+    // personel Security lainnya otomatis dihitung sedang Libur (bukan Belum Absen).
+    return isSecurity && secWorkingTodayCount >= 4;
+  };
 
   let liburCount = 0;
   for (const emp of employees) {

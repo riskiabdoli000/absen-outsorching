@@ -101,6 +101,7 @@ export async function processAlphaForRange(params: {
   }
 
   const rangeStartDate = parseDateOnly(dateStrings[0]);
+  const prevDayStartDate = new Date(rangeStartDate.getTime() - 86400000);
   const rangeEndDate = parseDateOnly(dateStrings[dateStrings.length - 1]);
 
   const userWhere: {
@@ -158,13 +159,27 @@ export async function processAlphaForRange(params: {
     prisma.attendance.findMany({
       where: {
         date: {
-          gte: rangeStartDate,
+          gte: prevDayStartDate,
           lte: rangeEndDate,
         },
       },
       select: {
         userId: true,
         date: true,
+        status: true,
+        checkInTime: true,
+        checkOutTime: true,
+        user: {
+          select: {
+            position: { select: { name: true } },
+          },
+        },
+        shift: {
+          select: {
+            name: true,
+            isOvernight: true,
+          },
+        },
       },
     }),
     prisma.leaveRequest.findMany({
@@ -181,11 +196,41 @@ export async function processAlphaForRange(params: {
     }),
   ]);
 
-  const attendanceSet = new Set<string>(
-    existingAttendances.map(
-      (a) => `${a.userId}|${a.date.toISOString().slice(0, 10)}`
-    )
-  );
+  const attendanceMap = new Map<string, (typeof existingAttendances)[number]>();
+  const securityQuotaByDate = new Map<
+    string,
+    { pagi: number; malam: number; totalWorking: number }
+  >();
+
+  for (const a of existingAttendances) {
+    const dStr = a.date.toISOString().slice(0, 10);
+    attendanceMap.set(`${a.userId}|${dStr}`, a);
+
+    const isSecAtt = (a.user?.position?.name ?? "")
+      .toLowerCase()
+      .includes("security");
+    const isWorkingStatus =
+      a.status === "HADIR" ||
+      a.status === "TERLAMBAT" ||
+      a.status === "IZIN" ||
+      a.status === "SAKIT" ||
+      a.status === "CUTI";
+    if (isSecAtt && isWorkingStatus) {
+      const entry = securityQuotaByDate.get(dStr) ?? {
+        pagi: 0,
+        malam: 0,
+        totalWorking: 0,
+      };
+      const slot =
+        a.shift?.isOvernight || (a.shift?.name ?? "").toLowerCase().includes("malam")
+          ? "MALAM"
+          : "PAGI";
+      if (slot === "PAGI") entry.pagi++;
+      else entry.malam++;
+      entry.totalWorking++;
+      securityQuotaByDate.set(dStr, entry);
+    }
+  }
 
   const hasApprovedLeave = (userId: number, dateStr: string) => {
     const dTime = parseDateOnly(dateStr).getTime();
@@ -205,6 +250,15 @@ export async function processAlphaForRange(params: {
     const dow = dObj.getUTCDay();
     const isNationalHoliday = Boolean(INDONESIA_HOLIDAYS[dateStr]);
 
+    const prevDateStr = new Date(dObj.getTime() - 86400000)
+      .toISOString()
+      .slice(0, 10);
+    const secQuota = securityQuotaByDate.get(dateStr) ?? {
+      pagi: 0,
+      malam: 0,
+      totalWorking: 0,
+    };
+
     for (const emp of employees) {
       if (!emp.siteId) continue;
 
@@ -213,7 +267,7 @@ export async function processAlphaForRange(params: {
       if (dateStr < empCreatedWib) continue;
 
       const key = `${emp.id}|${dateStr}`;
-      if (attendanceSet.has(key)) continue;
+      if (attendanceMap.has(key)) continue;
       if (hasApprovedLeave(emp.id, dateStr)) continue;
 
       const isSecurity = (emp.position?.name ?? "")
@@ -229,6 +283,26 @@ export async function processAlphaForRange(params: {
       if (isHolidayForEmp) {
         skippedHolidayCount++;
         continue;
+      }
+
+      if (isSecurity) {
+        // 1) Proteksi Lepas Piket Lintas Malam (mis. masuk 22 malam -> pulang 23 pagi):
+        //    Jika baru saja absen pulang Shift Malam dari kemarin dan hari ini tidak masuk shift baru, jangan ditandai ALPHA.
+        const yesterdayAtt = attendanceMap.get(`${emp.id}|${prevDateStr}`);
+        const justFinishedOvernightYesterday = Boolean(
+          yesterdayAtt?.shift?.isOvernight && yesterdayAtt.checkOutTime
+        );
+        if (justFinishedOvernightYesterday) {
+          skippedHolidayCount++;
+          continue;
+        }
+
+        // 2) Pengaman Kuota Penjagaan (2 Pagi + 2 Malam = 4 orang):
+        //    Jika kuota 4 personel Security pada tanggal ini sudah terpenuhi oleh rekan lain, sisa personel dianggap Libur (bukan ALPHA).
+        if (secQuota.totalWorking >= 4) {
+          skippedHolidayCount++;
+          continue;
+        }
       }
 
       const baseShift = isSecurity

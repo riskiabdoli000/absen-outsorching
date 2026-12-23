@@ -36,6 +36,12 @@ interface DashboardData {
   isHolidayToday?: boolean;
   holidayReason?: string | null;
   offDaysLabel?: string;
+  yesterdayCompletedOvernight?: {
+    dateStr: string;
+    shiftName: string;
+    checkInTimeLabel: string;
+    checkOutTimeLabel: string;
+  } | null;
   effectiveShift?: {
     id?: number;
     name: string;
@@ -181,6 +187,10 @@ export default function MobileHomePage() {
     data.isHolidayToday && !hasCheckedIn && !isLeaveToday && !isLiburMarkedToday
   );
 
+  const isSecurity = (user.position?.name ?? "")
+    .toLowerCase()
+    .includes("security");
+
   const heroTitle = isLiburMarkedToday
     ? "Hari Ini Jadwal Libur"
     : isLeaveToday
@@ -193,9 +203,6 @@ export default function MobileHomePage() {
             ? "Sedang Bertugas"
             : "Tugas Hari Ini Selesai";
 
-  const isSecurity = (user.position?.name ?? "")
-    .toLowerCase()
-    .includes("security");
   const displayShift =
     data.effectiveShift ??
     activeAttendance?.shift ??
@@ -212,7 +219,11 @@ export default function MobileHomePage() {
               : ""
           }`
         : isSecurity
-          ? `${user.position?.name || "Security"} • Rolling Shift (08:00 - 20:00 / 20:00 - 08:00)`
+          ? `${user.position?.name || "Security"} • ${
+              data.yesterdayCompletedOvernight
+                ? `Pulang shift malam (${data.yesterdayCompletedOvernight.checkOutTimeLabel} WIB) • `
+                : ""
+            }Rolling Shift (08:00 - 20:00 / 20:00 - 08:00)`
           : `${user.position?.name || "Outsourcing"} • ${user.site?.name || "BBPOM Palembang"}`;
 
   const ctaHref = "/m/profil";

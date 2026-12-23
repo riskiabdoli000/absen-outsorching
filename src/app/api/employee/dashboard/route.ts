@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   calculateWorkMinutes,
+  formatTimeWib,
   getTodayDateOnly,
   getYesterdayDateOnly,
   getWibDateString,
@@ -79,8 +80,10 @@ export async function GET() {
   }
 
   const now = new Date();
+  const wibStr = getWibDateString(now);
   const todayDate = getTodayDateOnly(now);
   const yesterdayDate = getYesterdayDateOnly(now);
+  const yesterdayStr = yesterdayDate.toISOString().slice(0, 10);
 
   // Cek absensi hari ini terlebih dahulu
   let activeAttendance = await prisma.attendance.findUnique({
@@ -93,29 +96,42 @@ export async function GET() {
     include: { site: true, shift: true },
   });
 
-  // Jika belum ada absen hari ini, cek apakah ada shift malam (overnight) dari kemarin yang belum di-check-out
-  if (!activeAttendance) {
-    const yesterdayAttendance = await prisma.attendance.findUnique({
-      where: {
-        userId_date: {
-          userId: user.id,
-          date: yesterdayDate,
-        },
+  const yesterdayAttendance = await prisma.attendance.findUnique({
+    where: {
+      userId_date: {
+        userId: user.id,
+        date: yesterdayDate,
       },
-      include: { site: true, shift: true },
-    });
+    },
+    include: { site: true, shift: true },
+  });
 
-    if (
-      yesterdayAttendance &&
-      yesterdayAttendance.shift?.isOvernight &&
-      yesterdayAttendance.checkInTime &&
-      !yesterdayAttendance.checkOutTime &&
-      (yesterdayAttendance.status === "HADIR" ||
-        yesterdayAttendance.status === "TERLAMBAT")
-    ) {
-      activeAttendance = yesterdayAttendance;
-    }
+  // Jika belum ada absen hari ini, cek apakah ada shift malam (overnight) dari kemarin yang belum di-check-out
+  if (
+    !activeAttendance &&
+    yesterdayAttendance &&
+    yesterdayAttendance.shift?.isOvernight &&
+    yesterdayAttendance.checkInTime &&
+    !yesterdayAttendance.checkOutTime &&
+    (yesterdayAttendance.status === "HADIR" ||
+      yesterdayAttendance.status === "TERLAMBAT")
+  ) {
+    activeAttendance = yesterdayAttendance;
   }
+
+  // Info jika pagi ini baru saja absen pulang dari shift malam kemarin
+  const yesterdayCompletedOvernight =
+    yesterdayAttendance &&
+    yesterdayAttendance.shift?.isOvernight &&
+    yesterdayAttendance.checkInTime &&
+    yesterdayAttendance.checkOutTime
+      ? {
+          dateStr: yesterdayStr,
+          shiftName: yesterdayAttendance.shift.name,
+          checkInTimeLabel: formatTimeWib(yesterdayAttendance.checkInTime),
+          checkOutTimeLabel: formatTimeWib(yesterdayAttendance.checkOutTime),
+        }
+      : null;
 
   // Untuk petugas Security yang rolling shift, sediakan pilihan Shift Pagi & Malam
   const isSecurity = (user.position?.name ?? "").toLowerCase().includes("security");
@@ -153,7 +169,6 @@ export async function GET() {
   });
 
   // Ringkasan bulan berjalan (WIB)
-  const wibStr = getWibDateString(now);
   const [yearStr, monthStr] = wibStr.split("-");
   const year = Number(yearStr);
   const month = Number(monthStr);
@@ -269,6 +284,7 @@ export async function GET() {
     availableShifts,
     effectiveShift,
     defaultEffectiveShift,
+    yesterdayCompletedOvernight,
     isWfhAllowedToday,
     wfhScheduleLabel,
     isHolidayToday: holidayInfo.isHoliday,

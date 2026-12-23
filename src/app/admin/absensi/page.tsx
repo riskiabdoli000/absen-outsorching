@@ -98,6 +98,9 @@ export default function AdminAbsensiPage() {
   const [page, setPage] = useState(1);
 
   const [rows, setRows] = useState<AttendanceRow[]>([]);
+  const [overnightCarryOvers, setOvernightCarryOvers] = useState<
+    AttendanceRow[]
+  >([]);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [summary, setSummary] = useState({
@@ -169,6 +172,11 @@ export default function AdminAbsensiPage() {
         });
         const json = await res.json();
         if (json.attendances) setRows(json.attendances);
+        setOvernightCarryOvers(
+          Array.isArray(json.overnightCarryOvers)
+            ? json.overnightCarryOvers
+            : []
+        );
         if (json.pagination) {
           setTotalCount(json.pagination.totalCount);
           setTotalPages(json.pagination.totalPages);
@@ -612,6 +620,45 @@ export default function AdminAbsensiPage() {
             </div>
           )}
 
+        {overnightCarryOvers.length > 0 && (
+          <div className="px-6 py-3.5 bg-indigo-50/75 border-b border-indigo-200/80 space-y-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-indigo-950 font-extrabold">
+                <Clock className="w-4 h-4 text-indigo-600 shrink-0" />
+                <span>
+                  Lepas Piket Shift Malam ({overnightCarryOvers.length} Personel
+                  Pulang Pagi / Lintas Hari di Periode Ini)
+                </span>
+              </div>
+              <span className="text-[11px] text-indigo-700 font-semibold">
+                Tercatat pada tanggal masuk sebelumnya agar durasi 12 jam tetap
+                utuh
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {overnightCarryOvers.map((co) => (
+                <button
+                  key={`co-${co.id}`}
+                  type="button"
+                  onClick={() => setSelected(co)}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-white hover:bg-indigo-100/70 border border-indigo-200 text-left transition shadow-2xs"
+                >
+                  <span className="font-extrabold text-[#0f2a33]">
+                    {co.user.name}
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">
+                    Masuk {formatDateId(co.date)} {formatTimeWib(co.checkInTime)}{" "}
+                    &rarr;{" "}
+                    {co.checkOutTime
+                      ? `Pulang ${formatTimeWib(co.checkOutTime)}`
+                      : "Belum Pulang"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-[#eef8fb] text-[#0f2a33] text-[11px] uppercase tracking-wider">
@@ -796,6 +843,13 @@ export default function AdminAbsensiPage() {
                             {formatTimeWib(r.checkInTime)} &rarr;{" "}
                             {formatTimeWib(r.checkOutTime)}
                           </span>
+                          {r.checkOutTime &&
+                            getWibDateString(new Date(r.checkOutTime)) !==
+                              r.date.slice(0, 10) && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                +1 hr ({formatDateId(r.checkOutTime)})
+                              </span>
+                            )}
                           <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#567079]">
                             <Clock className="w-3 h-3 text-[#008fa6]" />
                             {durText}
