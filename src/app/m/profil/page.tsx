@@ -213,11 +213,25 @@ export default function MobileProfilePage() {
       }
 
       const reg = await navigator.serviceWorker.ready;
+      const expectedKey = urlBase64ToUint8Array(pushState.publicKey);
       let sub = await reg.pushManager.getSubscription();
+
+      // Jika browser masih memegang langganan dari VAPID key lama, unsubscribe dulu agar diperbarui
+      if (sub && sub.options?.applicationServerKey) {
+        const existingBytes = new Uint8Array(sub.options.applicationServerKey);
+        const isSameKey =
+          existingBytes.length === expectedKey.length &&
+          existingBytes.every((b, idx) => b === expectedKey[idx]);
+        if (!isSameKey) {
+          await sub.unsubscribe().catch(() => {});
+          sub = null;
+        }
+      }
+
       if (!sub) {
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(pushState.publicKey),
+          applicationServerKey: expectedKey,
         });
       }
 

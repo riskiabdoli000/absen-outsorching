@@ -10,6 +10,7 @@ import {
 import { deleteUploadedFile, saveBase64Image } from "@/lib/upload";
 import { isWfhScheduledToday } from "@/lib/wfh";
 import { getPositionHolidayToday } from "@/lib/holidays";
+import { getResolvedHolidayMapForDates } from "@/lib/holiday-sync";
 import { resolveEffectiveShiftTimes } from "@/lib/work-schedule";
 import {
   DEVICE_COOKIE_NAME,
@@ -117,6 +118,7 @@ export async function POST(request: NextRequest) {
     const todayDate = getTodayDateOnly(now);
     const yesterdayDate = getYesterdayDateOnly(now);
     const wfhScheduledToday = isWfhScheduledToday(user.position?.wfhDays, now);
+    const holidayMap = await getResolvedHolidayMapForDates([now]);
 
     const deviceEval = await evaluateAndBindEmployeeDevice({
       userId: user.id,
@@ -138,7 +140,8 @@ export async function POST(request: NextRequest) {
       const holidayInfo = getPositionHolidayToday(
         user.position?.offDays,
         now,
-        user.position?.name
+        user.position?.name,
+        holidayMap
       );
       if (holidayInfo.isHoliday) {
         return NextResponse.json(
@@ -260,7 +263,8 @@ export async function POST(request: NextRequest) {
       const holidayInfo = getPositionHolidayToday(
         user.position?.offDays,
         now,
-        user.position?.name
+        user.position?.name,
+        holidayMap
       );
       if (holidayInfo.isHoliday) {
         return NextResponse.json(
@@ -356,7 +360,8 @@ export async function POST(request: NextRequest) {
       const holidayInfo = getPositionHolidayToday(
         user.position?.offDays,
         now,
-        user.position?.name
+        user.position?.name,
+        holidayMap
       );
       if (holidayInfo.isHoliday) {
         return NextResponse.json(

@@ -35,6 +35,7 @@ export const INDONESIA_HOLIDAYS: Record<string, string> = {
   "2026-06-16": "Tahun Baru Islam 1448 H",
   "2026-08-17": "Hari Kemerdekaan RI",
   "2026-08-25": "Maulid Nabi Muhammad SAW",
+  "2026-12-24": "Cuti Bersama Hari Raya Natal",
   "2026-12-25": "Hari Raya Natal",
 
   "2027-01-01": "Tahun Baru 2027 Masehi",
@@ -93,14 +94,16 @@ export function getHolidayLabel(
   dayOfWeek: number, // 0 = Minggu, 6 = Sabtu
   shiftName?: string | null,
   offDays?: string | null,
-  positionName?: string | null
+  positionName?: string | null,
+  holidayMap?: Record<string, string>
 ): string | null {
   const isSecurity = (positionName || shiftName || "")
     .toLowerCase()
     .includes("security");
 
-  if (!isSecurity && INDONESIA_HOLIDAYS[dateStr]) {
-    return INDONESIA_HOLIDAYS[dateStr];
+  const activeHolidays = holidayMap ?? INDONESIA_HOLIDAYS;
+  if (!isSecurity && activeHolidays[dateStr]) {
+    return activeHolidays[dateStr];
   }
 
   const customOff = parseWfhDays(offDays);
@@ -125,7 +128,8 @@ export function getHolidayLabel(
 export function getPositionHolidayToday(
   offDays: string | null | undefined,
   now: Date = new Date(),
-  positionName?: string | null
+  positionName?: string | null,
+  holidayMap?: Record<string, string>
 ): {
   isHoliday: boolean;
   reason: string | null;
@@ -139,11 +143,12 @@ export function getPositionHolidayToday(
   const todayDayName = getWibDayName(now);
   const scheduleLabel = formatWfhDaysLabel(offDays);
   const isSecurity = (positionName ?? "").toLowerCase().includes("security");
+  const activeHolidays = holidayMap ?? INDONESIA_HOLIDAYS;
 
-  if (!isSecurity && INDONESIA_HOLIDAYS[todayStr]) {
+  if (!isSecurity && activeHolidays[todayStr]) {
     return {
       isHoliday: true,
-      reason: `Hari Libur Nasional (${INDONESIA_HOLIDAYS[todayStr]})`,
+      reason: `Hari Libur Nasional (${activeHolidays[todayStr]})`,
       scheduleLabel,
       todayDayName,
     };

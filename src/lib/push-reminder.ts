@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { INDONESIA_HOLIDAYS } from "@/lib/holidays";
+import { getResolvedHolidayMapForDates } from "@/lib/holiday-sync";
 import {
   getTodayDateOnly,
   getWibDateString,
@@ -64,7 +64,8 @@ export async function runPushReminderCycle(
   const todayDate = getTodayDateOnly(now);
   const yesterdayDate = getYesterdayDateOnly(now);
   const todayDow = parseDateOnly(todayStr).getUTCDay();
-  const isNationalHoliday = Boolean(INDONESIA_HOLIDAYS[todayStr]);
+  const holidayMap = await getResolvedHolidayMapForDates([todayStr]);
+  const isNationalHoliday = Boolean(holidayMap[todayStr]);
 
   const users = await prisma.user.findMany({
     where: {

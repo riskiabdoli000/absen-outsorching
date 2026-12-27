@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getWibDateString, isValidMonthString, parseDateOnly } from "@/lib/time";
+import { getResolvedHolidayMapForYears } from "@/lib/holiday-sync";
 
 export async function GET(request: Request) {
   const session = await getSession();
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
     `${nextYear}-${String(nextMonth).padStart(2, "0")}-01`
   );
 
-  const [user, records] = await Promise.all([
+  const [user, records, holidayMap] = await Promise.all([
     prisma.user.findUnique({
       where: { id: session.userId },
       select: {
@@ -52,6 +53,7 @@ export async function GET(request: Request) {
       },
       orderBy: { date: "desc" },
     }),
+    getResolvedHolidayMapForYears([year]),
   ]);
 
   return NextResponse.json({
@@ -60,5 +62,6 @@ export async function GET(request: Request) {
     positionName: user?.position?.name ?? null,
     offDays: user?.position?.offDays ?? null,
     records,
+    holidayMap,
   });
 }

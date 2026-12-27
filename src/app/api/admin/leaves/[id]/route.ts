@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AttendanceStatus } from "@prisma/client";
 import { requireAdmin } from "@/lib/admin-guard";
-import { INDONESIA_HOLIDAYS } from "@/lib/holidays";
+import { getResolvedHolidayMapForDates } from "@/lib/holiday-sync";
 import { prisma } from "@/lib/prisma";
 import { parseWfhDays } from "@/lib/wfh";
 
@@ -70,6 +70,10 @@ export async function PATCH(
 
       // Jika disetujui dan user memiliki site, catat di tabel attendances tiap hari kerja
       if (status === "APPROVED" && leave.user.siteId) {
+        const holidayMap = await getResolvedHolidayMapForDates([
+          leave.startDate,
+          leave.endDate,
+        ]);
         const mappedStatus: AttendanceStatus = leave.type;
         const positionOffDays = parseWfhDays(leave.user.position?.offDays);
         const isSecurity = (leave.user.position?.name ?? "")
@@ -83,7 +87,7 @@ export async function PATCH(
           const dateStr = dayDate.toISOString().slice(0, 10);
           const dow = dayDate.getUTCDay();
           const isHolidayOrOffDay =
-            (!isSecurity && Boolean(INDONESIA_HOLIDAYS[dateStr])) ||
+            (!isSecurity && Boolean(holidayMap[dateStr])) ||
             positionOffDays.includes(dow);
 
           if (!isHolidayOrOffDay) {

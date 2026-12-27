@@ -11,6 +11,7 @@ import {
 } from "@/lib/time";
 import { formatWfhDaysLabel, isWfhScheduledToday } from "@/lib/wfh";
 import { getPositionHolidayToday } from "@/lib/holidays";
+import { getResolvedHolidayMapForDates } from "@/lib/holiday-sync";
 import { resolveEffectiveShiftTimes } from "@/lib/work-schedule";
 
 export async function GET() {
@@ -259,10 +260,12 @@ export async function GET() {
     });
   }
 
+  const holidayMap = await getResolvedHolidayMapForDates([now]);
   const holidayInfo = getPositionHolidayToday(
     user.position?.offDays,
     now,
-    user.position?.name
+    user.position?.name,
+    holidayMap
   );
   const isWfhAllowedToday =
     !holidayInfo.isHoliday && isWfhScheduledToday(user.position?.wfhDays, now);

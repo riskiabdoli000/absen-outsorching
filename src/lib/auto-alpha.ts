@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { INDONESIA_HOLIDAYS } from "@/lib/holidays";
+import { getResolvedHolidayMapForDates } from "@/lib/holiday-sync";
 import { getWibDateString, parseDateOnly } from "@/lib/time";
 import { parseWfhDays } from "@/lib/wfh";
 import { resolveEffectiveShiftTimes } from "@/lib/work-schedule";
@@ -118,8 +118,13 @@ export async function processAlphaForRange(params: {
     userWhere.positionId = params.positionId;
   }
 
-  const [employees, existingAttendances, approvedLeaves] = await Promise.all([
-    prisma.user.findMany({
+  const [holidayMap, employees, existingAttendances, approvedLeaves] =
+    await Promise.all([
+      getResolvedHolidayMapForDates([
+        dateStrings[0],
+        dateStrings[dateStrings.length - 1],
+      ]),
+      prisma.user.findMany({
       where: userWhere,
       select: {
         id: true,
@@ -248,7 +253,7 @@ export async function processAlphaForRange(params: {
   for (const dateStr of dateStrings) {
     const dObj = parseDateOnly(dateStr);
     const dow = dObj.getUTCDay();
-    const isNationalHoliday = Boolean(INDONESIA_HOLIDAYS[dateStr]);
+    const isNationalHoliday = Boolean(holidayMap[dateStr]);
 
     const prevDateStr = new Date(dObj.getTime() - 86400000)
       .toISOString()

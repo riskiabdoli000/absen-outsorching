@@ -9,6 +9,7 @@ import {
   parseValidDateOnly,
 } from "@/lib/time";
 import { getPositionHolidayToday } from "@/lib/holidays";
+import { getResolvedHolidayMapForDates } from "@/lib/holiday-sync";
 
 const MONTH_NAMES_ID = [
   "Januari",
@@ -101,12 +102,14 @@ export async function GET(request: NextRequest) {
   );
 
   const [
+    holidayMap,
     employees,
     todayAttendances,
     pendingLeavesCount,
     positions,
     weeklyGrouped,
   ] = await Promise.all([
+    getResolvedHolidayMapForDates([todayStr, `${chartYear}-01-01`]),
     prisma.user.findMany({
       where: { role: "OUTSOURCING", isActive: true },
       include: {
@@ -176,7 +179,8 @@ export async function GET(request: NextRequest) {
     const baseHoliday = getPositionHolidayToday(
       emp.position?.offDays,
       now,
-      emp.position?.name
+      emp.position?.name,
+      holidayMap
     ).isHoliday;
     if (baseHoliday) return true;
     const isSecurity = (emp.position?.name ?? "")
@@ -588,7 +592,8 @@ export async function GET(request: NextRequest) {
       const isHol = getPositionHolidayToday(
         emp.position?.offDays,
         targetDayRef,
-        emp.position?.name
+        emp.position?.name,
+        holidayMap
       ).isHoliday;
       if (isHol) {
         pieData.libur++;

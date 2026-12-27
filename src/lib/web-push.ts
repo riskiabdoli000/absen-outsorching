@@ -5,15 +5,28 @@ import { prisma } from "@/lib/prisma";
 let vapidInitialized = false;
 
 export function getVapidPublicKey(): string | null {
-  return process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null;
+  return (
+    process.env.VAPID_PUBLIC_KEY?.trim() ||
+    process.env["NEXT_PUBLIC_VAPID_PUBLIC_KEY"]?.trim() ||
+    null
+  );
+}
+
+export function getVapidSubject(): string {
+  return (
+    process.env.VAPID_SUBJECT?.trim() || "mailto:admin@bbpompalembang.go.id"
+  );
+}
+
+export function isVapidSubjectLocal(): boolean {
+  return /\.local(?:$|[:/?#])/i.test(getVapidSubject());
 }
 
 export function ensureVapidConfigured(): boolean {
   if (vapidInitialized) return true;
   const publicKey = getVapidPublicKey();
   const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
-  const subject =
-    process.env.VAPID_SUBJECT?.trim() || "mailto:admin@bbpom-palembang.local";
+  const subject = getVapidSubject();
 
   if (!publicKey || !privateKey) {
     return false;
@@ -62,9 +75,22 @@ export async function sendPushToSubscriptions(
     auth: string;
   }>,
   payload: PushPayload
-): Promise<{ sent: number; failed: number; removed: number }> {
-  if (!ensureVapidConfigured() || subscriptions.length === 0) {
-    return { sent: 0, failed: 0, removed: 0 };
+): Promise<{
+  sent: number;
+  failed: number;
+  removed: number;
+  errors: string[];
+}> {
+  if (!ensureVapidConfigured()) {
+    return {
+      sent: 0,
+      failed: subscriptions.length,
+      removed: 0,
+      errors: ["VAPID keys belum dikonfigurasi pada server."],
+    };
+  }
+  if (subscriptions.length === 0) {
+    return { sent: 0, failed: 0, removed: 0, errors: [] };
   }
 
   const bodyStr = JSON.stringify({
@@ -79,6 +105,7 @@ export async function sendPushToSubscriptions(
   let sent = 0;
   let failed = 0;
   const expiredIds: number[] = [];
+  const errors: string[] = [];
 
   await Promise.all(
     subscriptions.map(async (sub) => {
@@ -101,6 +128,36 @@ export async function sendPushToSubscriptions(
           typeof err === "object" && err !== null && "statusCode" in err
             ? Number((err as { statusCode?: unknown }).statusCode)
             : 0;
+        const rawBody =
+          typeof err === "object" && err !== null && "body" in err
+            ? String((err as { body?: unknown }).body ?? "")
+            : "";
+        const errMessage =
+          err instanceof Error ? err.message : "Unknown Web Push error";
+
+        let host = "unknown";
+        try {
+          host = new URL(sub.endpoint).host;
+        } catch {
+          // Abaikan URL tidak valid
+        }
+
+        const detail = statusCode
+          ? `HTTP ${statusCode} (${host}): ${rawBody || errMessage}`.slice(
+              0,
+              180
+            )
+          : `${host}: ${errMessage}`.slice(0, 180);
+
+        errors.push(detail);
+        console.error("Web push send error:", {
+          subscriptionId: sub.id,
+          host,
+          statusCode,
+          body: rawBody,
+          message: errMessage,
+        });
+
         if (statusCode === 404 || statusCode === 410) {
           expiredIds.push(sub.id);
         }
@@ -116,5 +173,5 @@ export async function sendPushToSubscriptions(
       .catch(() => {});
   }
 
-  return { sent, failed, removed: expiredIds.length };
+  return { sent, failed, removed: expiredIds.length, errors };
 }

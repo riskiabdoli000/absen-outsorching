@@ -103,6 +103,9 @@ export default function MobileHistoryPage() {
   const [shiftName, setShiftName] = useState<string | null>(null);
   const [positionName, setPositionName] = useState<string | null>(null);
   const [offDays, setOffDays] = useState<string | null>(null);
+  const [holidayMap, setHolidayMap] = useState<Record<string, string> | undefined>(
+    undefined
+  );
   const [loading, setLoading] = useState(true);
   const [zoomPhoto, setZoomPhoto] = useState<{
     url: string;
@@ -118,6 +121,7 @@ export default function MobileHistoryPage() {
         if (json.shiftName !== undefined) setShiftName(json.shiftName);
         if (json.positionName !== undefined) setPositionName(json.positionName);
         if (json.offDays !== undefined) setOffDays(json.offDays);
+        if (json.holidayMap) setHolidayMap(json.holidayMap);
       })
       .finally(() => setLoading(false));
   }, [month]);
@@ -213,7 +217,8 @@ export default function MobileHistoryPage() {
           cell.dayOfWeek,
           shiftName,
           offDays,
-          positionName
+          positionName,
+          holidayMap
         )
       ) {
         libur++;
@@ -221,7 +226,7 @@ export default function MobileHistoryPage() {
     }
 
     return { masuk, izinSakit, cuti, libur };
-  }, [calendarDays, recordByDate, shiftName, offDays, positionName]);
+  }, [calendarDays, recordByDate, shiftName, offDays, positionName, holidayMap]);
 
   function stepMonth(delta: number) {
     const d = new Date(Date.UTC(year, monthIdx + delta, 1));
@@ -271,7 +276,8 @@ export default function MobileHistoryPage() {
     selectedDow,
     shiftName,
     offDays,
-    positionName
+    positionName,
+    holidayMap
   );
 
   const selectedFullLabel = selectedUtc.toLocaleDateString("id-ID", {
@@ -381,7 +387,8 @@ export default function MobileHistoryPage() {
                     cell.dayOfWeek,
                     shiftName,
                     offDays,
-                    positionName
+                    positionName,
+                    holidayMap
                   )
                 : null;
               const isSelected =

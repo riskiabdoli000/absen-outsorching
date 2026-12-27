@@ -33,6 +33,7 @@ import {
   type PositionWorkScheduleRule,
   type WorkScheduleMode,
 } from "@/lib/work-schedule";
+import AdminHolidaySection from "@/components/AdminHolidaySection";
 
 interface ShiftRow {
   id: number;
@@ -95,6 +96,7 @@ export default function AdminShiftAndPositionPage() {
   const [positions, setPositions] = useState<PositionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [holidayRefreshSignal, setHolidayRefreshSignal] = useState(0);
 
   // Shift modal
   const [shiftModal, setShiftModal] = useState(false);
@@ -153,6 +155,31 @@ export default function AdminShiftAndPositionPage() {
     subscribedUsersCount: 0,
     totalSubscriptions: 0,
   });
+  const [vapidStatus, setVapidStatus] = useState<{
+    configured: boolean;
+    subject: string;
+    isLocal: boolean;
+  }>({
+    configured: true,
+    subject: "",
+    isLocal: false,
+  });
+  const [subscribedUsers, setSubscribedUsers] = useState<
+    Array<{
+      id: number;
+      nik: string;
+      name: string;
+      positionName: string;
+      deviceCount: number;
+    }>
+  >([]);
+  const [testPushUserId, setTestPushUserId] = useState<number | "">("");
+  const [testPushMsg, setTestPushMsg] = useState("");
+  const [sendingTestPush, setSendingTestPush] = useState(false);
+  const [testPushToast, setTestPushToast] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
   const [savingNotif, setSavingNotif] = useState(false);
   const [notifToast, setNotifToast] = useState<{
     ok: boolean;
@@ -216,6 +243,26 @@ export default function AdminShiftAndPositionPage() {
       if (notifRes.stats) {
         setNotifStats(notifRes.stats);
       }
+      if (notifRes.vapidConfigured !== undefined) {
+        setVapidStatus({
+          configured: Boolean(notifRes.vapidConfigured),
+          subject: String(notifRes.vapidSubject ?? ""),
+          isLocal: Boolean(notifRes.vapidSubjectIsLocal),
+        });
+      }
+      if (Array.isArray(notifRes.subscribedUsers)) {
+        setSubscribedUsers(notifRes.subscribedUsers);
+        setTestPushUserId((prev) => {
+          if (
+            prev &&
+            notifRes.subscribedUsers.some((u: { id: number }) => u.id === prev)
+          ) {
+            return prev;
+          }
+          return notifRes.subscribedUsers[0]?.id ?? "";
+        });
+      }
+      if (isManual) setHolidayRefreshSignal((v) => v + 1);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -374,6 +421,42 @@ export default function AdminShiftAndPositionPage() {
       }
     } finally {
       setSavingWfh(false);
+    }
+  }
+
+  async function handleSendTestPush() {
+    if (!testPushUserId) return;
+    setSendingTestPush(true);
+    setTestPushToast(null);
+    try {
+      const res = await fetch("/api/admin/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: Number(testPushUserId),
+          message: testPushMsg.trim() || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.success === false) {
+        setTestPushToast({
+          ok: false,
+          text:
+            json.error ||
+            (Array.isArray(json.errors) && json.errors[0]) ||
+            "Gagal mengirim notifikasi uji coba.",
+        });
+        await loadAll(true);
+        return;
+      }
+      setTestPushToast({
+        ok: true,
+        text: json.message || "Notifikasi uji coba berhasil dikirim.",
+      });
+      setTestPushMsg("");
+      await loadAll(true);
+    } finally {
+      setSendingTestPush(false);
     }
   }
 
@@ -1207,6 +1290,9 @@ export default function AdminShiftAndPositionPage() {
         );
       })()}
 
+      {/* Section Kalender Libur Nasional (Otomatis API) & Libur Khusus BBPOM */}
+      <AdminHolidaySection refreshSignal={holidayRefreshSignal} />
+
       {/* Section Pengaturan Push Notifikasi Global */}
       <section
         style={{ animationDelay: "160ms" }}
@@ -1229,6 +1315,26 @@ export default function AdminShiftAndPositionPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <span
+              title={
+                vapidStatus.configured
+                  ? `Subject: ${vapidStatus.subject}`
+                  : "VAPID key belum diisi di .env server"
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-extrabold ${
+                !vapidStatus.configured
+                  ? "bg-rose-50 border-rose-200 text-rose-700"
+                  : vapidStatus.isLocal
+                    ? "bg-amber-50 border-amber-200 text-amber-800"
+                    : "bg-emerald-50 border-emerald-200 text-emerald-700"
+              }`}
+            >
+              {!vapidStatus.configured
+                ? "VAPID Belum Konfigurasi"
+                : vapidStatus.isLocal
+                  ? "VAPID Siap (Subject .local!)"
+                  : "VAPID Server Siap"}
+            </span>
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#e6f7fa] border border-[#bfeaf2] text-xs font-extrabold text-[#006b7f]">
               <Users className="w-3.5 h-3.5" />
               {notifStats.subscribedUsersCount} Karyawan Aktif (
@@ -1406,6 +1512,108 @@ export default function AdminShiftAndPositionPage() {
             </button>
           </div>
         </form>
+
+        {/* Sub-Panel Uji Coba Kirim ke 1 Akun Tertentu */}
+        <div className="bg-[#f4fafc] border border-[#dceff4] rounded-2xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-extrabold text-[#0f2a33]">
+                Uji Coba Kirim Notifikasi ke 1 Akun
+              </h3>
+              <p className="text-[11px] text-[#567079]">
+                Kirim notifikasi tes langsung ke HP 1 karyawan terpilih untuk
+                memastikan server VPS terhubung ke layanan push (akun lain tidak
+                akan menerima notifikasi ini)
+              </p>
+            </div>
+          </div>
+
+          {!vapidStatus.configured && (
+            <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-[11px] font-semibold text-rose-700">
+              VAPID keys belum diatur di <code>.env</code> server. Pastikan{" "}
+              <code>NEXT_PUBLIC_VAPID_PUBLIC_KEY</code>,{" "}
+              <code>VAPID_PRIVATE_KEY</code>, dan <code>VAPID_SUBJECT</code>{" "}
+              sudah terisi di VPS lalu rebuild &amp; restart server.
+            </div>
+          )}
+
+          {vapidStatus.configured && vapidStatus.isLocal && (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-semibold text-amber-800">
+              Peringatan: <code>VAPID_SUBJECT</code> di server masih menggunakan
+              domain <code>.local</code> ({vapidStatus.subject}). Ganti dengan
+              email/domain asli agar tidak ditolak perangkat iPhone/Apple Push.
+            </div>
+          )}
+
+          {subscribedUsers.length === 0 ? (
+            <p className="text-[11px] text-[#567079] bg-white border border-[#dceff4] rounded-xl px-3.5 py-2.5">
+              Belum ada karyawan yang mengaktifkan push notifikasi di{" "}
+              <strong>/m/profil</strong> pada server ini.
+            </p>
+          ) : (
+            <div className="grid md:grid-cols-12 gap-2.5 items-end">
+              <div className="md:col-span-4">
+                <label className="block text-[11px] font-bold text-[#0f2a33] mb-1">
+                  Pilih 1 Akun Penerima
+                </label>
+                <select
+                  value={testPushUserId}
+                  onChange={(e) =>
+                    setTestPushUserId(
+                      e.target.value ? Number(e.target.value) : ""
+                    )
+                  }
+                  className="w-full rounded-2xl border border-[#bfeaf2] bg-white px-3.5 py-2 text-xs font-bold text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25"
+                >
+                  {subscribedUsers.map((u) => (
+                    <option key={`test-push-${u.id}`} value={u.id}>
+                      {u.name} ({u.positionName} &bull; {u.deviceCount} HP)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-5">
+                <label className="block text-[11px] font-bold text-[#0f2a33] mb-1">
+                  Pesan Uji Coba (opsional)
+                </label>
+                <input
+                  type="text"
+                  value={testPushMsg}
+                  onChange={(e) => setTestPushMsg(e.target.value)}
+                  placeholder="Kosongkan untuk pesan standar Kito Hadir"
+                  className="w-full rounded-2xl border border-[#bfeaf2] bg-white px-3.5 py-2 text-xs text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25"
+                />
+              </div>
+
+              <div className="md:col-span-3">
+                <button
+                  type="button"
+                  disabled={
+                    sendingTestPush || !testPushUserId || !vapidStatus.configured
+                  }
+                  onClick={handleSendTestPush}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#007c92] hover:bg-[#00687a] text-white text-xs font-extrabold shadow-xs transition disabled:opacity-55"
+                >
+                  <BellRing className="w-3.5 h-3.5" />
+                  {sendingTestPush ? "Mengirim..." : "Kirim Uji Notifikasi"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {testPushToast && (
+            <div
+              className={`rounded-xl border px-3.5 py-2 text-xs font-semibold ${
+                testPushToast.ok
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  : "bg-rose-50 border-rose-200 text-rose-800"
+              }`}
+            >
+              {testPushToast.text}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Section Jabatan */}

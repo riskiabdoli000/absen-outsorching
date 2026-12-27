@@ -255,3 +255,18 @@ model AppBrandingSetting {
 
   @@map("app_branding_settings")
 }
+
+model PublicHoliday {
+  id        Int      @id @default(autoincrement())
+  date      DateTime @unique @db.Date
+  name      String   @db.VarChar(180)
+  source    String   @default("CUSTOM") @db.VarChar(20) // "API" | "CUSTOM"
+  isActive  Boolean  @default(true)
+  year      Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([year])
+  @@index([isActive])
+  @@map("public_holidays")
+}
