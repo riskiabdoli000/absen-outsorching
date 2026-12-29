@@ -58,6 +58,11 @@ interface DashboardData {
     checkOutTime: string | null;
     status: string;
     checkInDistance: number | null;
+    allowOutsideCheckOut?: boolean;
+    dinasStage?: string;
+    midCheckOutTime?: string | null;
+    dinasCheckInTime?: string | null;
+    dinasCheckInNotes?: string | null;
     shift?: {
       id: number;
       name: string;
@@ -183,6 +188,8 @@ export default function MobileHomePage() {
     ["IZIN", "SAKIT", "CUTI"].includes(activeAttendance.status);
   const hasCheckedIn = Boolean(activeAttendance?.checkInTime);
   const hasCheckedOut = Boolean(activeAttendance?.checkOutTime);
+  const isDinasActive = activeAttendance?.dinasStage === "ACTIVE";
+  const isDinasCompleted = activeAttendance?.dinasStage === "COMPLETED";
   const isHolidayToday = Boolean(
     data.isHolidayToday && !hasCheckedIn && !isLeaveToday && !isLiburMarkedToday
   );
@@ -200,7 +207,9 @@ export default function MobileHomePage() {
         : !hasCheckedIn
           ? "Siap Bertugas Hari Ini"
           : !hasCheckedOut
-            ? "Sedang Bertugas"
+            ? isDinasActive
+              ? "Sedang Tugas Dinas"
+              : "Sedang Bertugas"
             : "Tugas Hari Ini Selesai";
 
   const displayShift =
@@ -350,10 +359,36 @@ export default function MobileHomePage() {
           </div>
         )}
 
+        {hasCheckedIn && !hasCheckedOut && isDinasActive && (
+          <div className="mt-3 rounded-2xl bg-amber-50/90 backdrop-blur-md border border-amber-200 p-2.5 text-xs text-amber-900 font-semibold text-center">
+            Mode Dinas Aktif (Masuk Dinas{" "}
+            {formatTimeWib(activeAttendance?.dinasCheckInTime)}) — Pulang bebas
+            radius kantor.
+          </div>
+        )}
+
+        {hasCheckedIn &&
+          !hasCheckedOut &&
+          !isDinasActive &&
+          activeAttendance?.allowOutsideCheckOut && (
+            <div className="mt-3 rounded-2xl bg-emerald-50/90 backdrop-blur-md border border-emerald-200 p-2.5 text-xs text-emerald-900 font-semibold text-center">
+              Izin Pulang Luar Area telah dibuka Admin.
+            </div>
+          )}
+
         {hasCheckedIn && hasCheckedOut && (
-          <div className="mt-3 rounded-2xl bg-cyan-50/80 backdrop-blur-md border border-cyan-200/80 p-2.5 text-xs text-[#006b7f] font-semibold flex items-center justify-center gap-1.5">
-            <ShieldCheck className="w-4 h-4" />
-            Absensi hari ini sudah lengkap. Terima kasih!
+          <div className="mt-3 rounded-2xl bg-cyan-50/80 backdrop-blur-md border border-cyan-200/80 p-2.5 text-xs text-[#006b7f] font-semibold flex flex-col items-center justify-center gap-1 text-center">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4" />
+              Absensi hari ini sudah lengkap. Terima kasih!
+            </span>
+            {isDinasCompleted && (
+              <span className="text-[11px] font-medium text-[#007c92]">
+                Dinas Lanjutan: Keluar{" "}
+                {formatTimeWib(activeAttendance?.midCheckOutTime)} &bull; Masuk
+                Dinas {formatTimeWib(activeAttendance?.dinasCheckInTime)}
+              </span>
+            )}
           </div>
         )}
       </div>

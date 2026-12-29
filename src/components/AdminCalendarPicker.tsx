@@ -42,6 +42,8 @@ interface AdminCalendarPickerProps {
   todayStr: string; // "YYYY-MM-DD"
   onSelectDate: (year: string, month: string, day: string) => void;
   onSelectAllDaysInMonth: () => void;
+  fullWidth?: boolean;
+  align?: "left" | "right";
 }
 
 export default function AdminCalendarPicker({
@@ -51,6 +53,8 @@ export default function AdminCalendarPicker({
   todayStr,
   onSelectDate,
   onSelectAllDaysInMonth,
+  fullWidth = false,
+  align = "right",
 }: AdminCalendarPickerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
@@ -195,16 +199,24 @@ export default function AdminCalendarPicker({
         ? "Semua Tanggal"
         : `${Number(day)} ${MONTH_SHORT[Number(month) - 1] || month} ${year}`;
 
+  const widthClass = fullWidth ? "w-full rounded-2xl px-3.5" : "w-full lg:w-44 rounded-xl px-3";
+  const popoverAlignClass =
+    align === "left"
+      ? "left-0 right-auto"
+      : "right-0 sm:left-0 lg:right-0 lg:left-auto";
+
   return (
     <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className={`w-full lg:w-44 rounded-xl border px-3 py-2 text-xs font-bold flex items-center justify-between gap-2 transition focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 ${
+        className={`${widthClass} border py-2 text-xs font-semibold flex items-center justify-between gap-2 transition focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 ${
           open
             ? "border-[#008fa6] bg-white text-[#006b7f]"
-            : "border-[#bfeaf2] bg-[#f4fafc] hover:bg-[#eef8fb] text-[#0f2a33]"
+            : fullWidth
+              ? "border-[#bfeaf2] bg-white/85 hover:bg-[#f4fafc] text-[#0f2a33]"
+              : "border-[#bfeaf2] bg-[#f4fafc] hover:bg-[#eef8fb] text-[#0f2a33] font-bold"
         }`}
       >
         <span className="inline-flex items-center gap-1.5 truncate">
@@ -219,7 +231,9 @@ export default function AdminCalendarPicker({
       </button>
 
       {open && (
-        <div className="absolute right-0 sm:left-0 lg:right-0 lg:left-auto top-full mt-2 z-50 w-[304px] rounded-[1.75rem] bg-white border border-[#d4ecf2] shadow-[0_22px_50px_rgba(11,40,48,0.16)] p-4 space-y-3">
+        <div
+          className={`absolute ${popoverAlignClass} top-full mt-2 z-50 w-[304px] rounded-[1.75rem] bg-white border border-[#d4ecf2] shadow-[0_22px_50px_rgba(11,40,48,0.16)] p-4 space-y-3`}
+        >
           {/* Header Bulan & Navigasi */}
           <div className="flex items-center justify-between gap-2 px-1">
             <button

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { formatDuration, getWibDateString } from "@/lib/time";
 import { getAvatarImage } from "@/lib/avatar";
+import AdminCalendarPicker from "@/components/AdminCalendarPicker";
 
 interface ReportRow {
   userId: number;
@@ -44,16 +45,30 @@ interface SelectOption {
 function formatMonthTitle(monthStr: string): string {
   const [y, m] = monthStr.split("-").map(Number);
   if (!y || !m) return monthStr;
-  return new Date(y, m - 1, 1).toLocaleDateString("id-ID", {
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("id-ID", {
+    timeZone: "UTC",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function formatDayTitle(monthStr: string, dayStr: string): string {
+  const [y, m] = monthStr.split("-").map(Number);
+  const d = Number(dayStr);
+  if (!y || !m || !d) return formatMonthTitle(monthStr);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("id-ID", {
+    timeZone: "UTC",
+    weekday: "long",
+    day: "numeric",
     month: "long",
     year: "numeric",
   });
 }
 
 export default function AdminLaporanPage() {
-  const [month, setMonth] = useState(() =>
-    getWibDateString(new Date()).slice(0, 7)
-  );
+  const todayStr = getWibDateString(new Date());
+  const [month, setMonth] = useState(() => todayStr.slice(0, 7));
+  const [day, setDay] = useState("all");
   const [positionId, setPositionId] = useState("all");
   const [siteId, setSiteId] = useState("all");
   const [search, setSearch] = useState("");
@@ -82,7 +97,7 @@ export default function AdminLaporanPage() {
       if (isManual) setRefreshing(true);
       else setLoading(true);
       try {
-        const qs = new URLSearchParams({ month, positionId, siteId });
+        const qs = new URLSearchParams({ month, day, positionId, siteId });
         const res = await fetch(`/api/admin/reports?${qs.toString()}`, {
           cache: "no-store",
         });
@@ -93,7 +108,7 @@ export default function AdminLaporanPage() {
         setRefreshing(false);
       }
     },
-    [month, positionId, siteId]
+    [month, day, positionId, siteId]
   );
 
   useEffect(() => {
@@ -143,6 +158,7 @@ export default function AdminLaporanPage() {
       const qs = new URLSearchParams({
         format,
         month,
+        day,
         positionId,
         siteId,
       });
@@ -157,10 +173,11 @@ export default function AdminLaporanPage() {
       }
       const blob = await res.blob();
       const ext = format === "pdf" ? "pdf" : "xlsx";
+      const periodSlug = day !== "all" ? `${month}-${day}` : month;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Laporan-Absensi-BBPOM-Palembang-${month}.${ext}`;
+      a.download = `Laporan-Absensi-BBPOM-Palembang-${periodSlug}.${ext}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -191,7 +208,9 @@ export default function AdminLaporanPage() {
               Rekapitulasi kehadiran, keterlambatan, izin/cuti, serta akumulasi
               jam kerja periode{" "}
               <span className="font-bold text-white">
-                {formatMonthTitle(month)}
+                {day !== "all"
+                  ? formatDayTitle(month, day)
+                  : formatMonthTitle(month)}
               </span>
               .
             </p>
@@ -272,7 +291,7 @@ export default function AdminLaporanPage() {
       {/* Filter Bar */}
       <section
         style={{ animationDelay: "70ms" }}
-        className="animate-admin-up bg-white border border-[#d4ecf2] shadow-xs rounded-3xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+        className="animate-admin-up relative z-20 bg-white border border-[#d4ecf2] shadow-xs rounded-3xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"
       >
         <div>
           <label className="block text-[11px] font-bold text-[#0f2a33] mb-1.5">
@@ -281,8 +300,30 @@ export default function AdminLaporanPage() {
           <input
             type="month"
             value={month}
-            onChange={(e) => setMonth(e.target.value)}
+            onChange={(e) => {
+              setMonth(e.target.value);
+              setDay("all");
+            }}
             className="w-full rounded-2xl border border-[#bfeaf2] bg-white/85 px-3.5 py-2 text-xs font-semibold text-[#0f2a33] focus:outline-none focus:ring-2 focus:ring-[#008fa6]/25 focus:border-[#008fa6]"
+          />
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-bold text-[#0f2a33] mb-1.5">
+            Filter Tanggal
+          </label>
+          <AdminCalendarPicker
+            year={month.slice(0, 4)}
+            month={month.slice(5, 7)}
+            day={day}
+            todayStr={todayStr}
+            fullWidth
+            align="left"
+            onSelectDate={(selectedYear, selectedMonth, selectedDay) => {
+              setMonth(`${selectedYear}-${selectedMonth}`);
+              setDay(selectedDay);
+            }}
+            onSelectAllDaysInMonth={() => setDay("all")}
           />
         </div>
 
@@ -400,10 +441,15 @@ export default function AdminLaporanPage() {
         <div className="px-6 py-4 border-b border-[#e4f2f6] flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-extrabold text-[#0f2a33]">
-              Rincian Kehadiran &mdash; {formatMonthTitle(month)}
+              Rincian Kehadiran &mdash;{" "}
+              {day !== "all"
+                ? formatDayTitle(month, day)
+                : formatMonthTitle(month)}
             </h2>
             <p className="text-[11px] text-[#567079]">
-              Akumulasi kehadiran bulanan seluruh karyawan aktif sesuai filter
+              {day !== "all"
+                ? "Rekapitulasi kehadiran khusus pada tanggal terpilih"
+                : "Akumulasi kehadiran bulanan seluruh karyawan aktif sesuai filter"}
             </p>
           </div>
           <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]">

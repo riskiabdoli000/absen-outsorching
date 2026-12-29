@@ -28,7 +28,12 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const cookieDeviceId = request.cookies.get(DEVICE_COOKIE_NAME)?.value;
     const deviceInfo = extractDeviceInfo(body, cookieDeviceId);
-    const type = body.type as "CHECK_IN" | "CHECK_OUT" | "LEAVE" | "LIBUR";
+    const type = body.type as
+      | "CHECK_IN"
+      | "CHECK_OUT"
+      | "DINAS_CHECK_IN"
+      | "LEAVE"
+      | "LIBUR";
     const latitude = Number(body.latitude);
     const longitude = Number(body.longitude);
     const photoDataUrl = String(body.photoDataUrl ?? "");
@@ -41,6 +46,7 @@ export async function POST(request: NextRequest) {
     if (
       type !== "CHECK_IN" &&
       type !== "CHECK_OUT" &&
+      type !== "DINAS_CHECK_IN" &&
       type !== "LEAVE" &&
       type !== "LIBUR"
     ) {
@@ -538,6 +544,145 @@ export async function POST(request: NextRequest) {
         deviceMismatchNote: deviceEval.deviceMismatchNote,
         attendance: created,
       });
+    } else if (type === "DINAS_CHECK_IN") {
+      const target = await prisma.attendance.findUnique({
+        where: {
+          userId_date: {
+            userId: user.id,
+            date: todayDate,
+          },
+        },
+      });
+
+      if (!target || !target.checkInTime) {
+        return NextResponse.json(
+          {
+            error:
+              "Anda belum melakukan absen masuk kantor hari ini. Silakan absen masuk terlebih dahulu.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (target.status !== "HADIR" && target.status !== "TERLAMBAT") {
+        return NextResponse.json(
+          {
+            error: `Tidak dapat memulai dinas karena status Anda hari ini adalah ${target.status}.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      if (target.dinasStage === "ACTIVE") {
+        return NextResponse.json(
+          {
+            error:
+              "Anda sudah sedang dalam mode dinas. Silakan lakukan absen pulang saat jam kerja berakhir.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (target.dinasStage === "COMPLETED") {
+        return NextResponse.json(
+          {
+            error:
+              "Absen masuk dinas lanjutan hanya dapat dilakukan maksimal 1 kali dalam sehari.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (!target.checkOutTime) {
+        return NextResponse.json(
+          {
+            error:
+              "Silakan lakukan absen pulang sementara terlebih dahulu sebelum memulai absen masuk dinas.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (!rawNotes) {
+        return NextResponse.json(
+          {
+            error:
+              "Absen masuk dinas wajib mengisi keterangan tugas atau tujuan dinas.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const dinasNote = rawNotes.toLowerCase().startsWith("[dinas]")
+        ? rawNotes
+        : `[Dinas] ${rawNotes}`;
+      const photoPath = await saveBase64Image(
+        photoDataUrl,
+        "attendances",
+        `dinas-in-${user.nik}`
+      );
+
+      const mergedNotes = target.notes
+        ? `${target.notes} | Dinas: ${dinasNote}`
+        : dinasNote;
+
+      const mergedMismatchNote = deviceEval.isDeviceMismatch
+        ? target.deviceMismatchNote
+          ? target.deviceMismatchNote === deviceEval.deviceMismatchNote
+            ? target.deviceMismatchNote
+            : `${target.deviceMismatchNote} | Dinas: ${deviceEval.deviceMismatchNote}`
+          : deviceEval.deviceMismatchNote
+        : target.deviceMismatchNote;
+
+      let updated;
+      try {
+        updated = await prisma.attendance.update({
+          where: { id: target.id },
+          data: {
+            dinasStage: "ACTIVE",
+            allowOutsideCheckOut: true,
+            isOutsideRadius: target.isOutsideRadius || isOutside,
+            midCheckOutTime: target.checkOutTime,
+            midCheckOutLat: target.checkOutLat,
+            midCheckOutLng: target.checkOutLng,
+            midCheckOutDistance: target.checkOutDistance,
+            midCheckOutPhoto: target.checkOutPhoto,
+            midCheckOutNotes: target.notes,
+            dinasCheckInTime: now,
+            dinasCheckInLat: latitude,
+            dinasCheckInLng: longitude,
+            dinasCheckInDistance: distanceMeters,
+            dinasCheckInPhoto: photoPath,
+            dinasCheckInNotes: dinasNote,
+            checkOutTime: null,
+            checkOutLat: null,
+            checkOutLng: null,
+            checkOutDistance: null,
+            checkOutPhoto: null,
+            checkOutDeviceId: null,
+            checkOutDeviceName: null,
+            isDeviceMismatch:
+              target.isDeviceMismatch || deviceEval.isDeviceMismatch,
+            deviceOwnerUserId:
+              deviceEval.deviceOwnerUserId ?? target.deviceOwnerUserId,
+            deviceMismatchNote: mergedMismatchNote,
+            notes: mergedNotes,
+          },
+          include: { site: true, shift: true },
+        });
+      } catch (dbErr) {
+        await deleteUploadedFile(photoPath);
+        throw dbErr;
+      }
+
+      return NextResponse.json({
+        success: true,
+        message:
+          "Absen masuk dinas berhasil! Jam masuk awal Anda tetap terjaga dan nanti Anda dapat absen pulang dari lokasi dinas.",
+        isDeviceMismatch: target.isDeviceMismatch || deviceEval.isDeviceMismatch,
+        deviceMismatchNote: mergedMismatchNote,
+        attendance: updated,
+      });
     } else {
       // CHECK_OUT
       let target = await prisma.attendance.findUnique({
@@ -585,13 +730,19 @@ export async function POST(request: NextRequest) {
 
       const isWfhActive =
         isWfhRequested && (wfhScheduledToday || target.isWfh);
+      const isDinasLanjutanActive = target.dinasStage === "ACTIVE";
+      const canBypassRadius =
+        allowOutside ||
+        isWfhActive ||
+        isDinasLanjutanActive ||
+        target.allowOutsideCheckOut;
 
-      if (isOutside && !allowOutside && !isWfhActive) {
+      if (isOutside && !canBypassRadius) {
         return NextResponse.json(
           {
             error: wfhScheduledToday
               ? `Anda berada di luar radius lokasi ${user.site.name} (${distanceMeters} m). Silakan pilih mode WFH atau mendekat ke lokasi kerja.`
-              : `Anda berada di luar radius lokasi ${user.site.name} (${distanceMeters} m dari batas maksimal ${user.site.radiusMeters} m). Silakan mendekat ke lokasi kerja.`,
+              : `Anda berada di luar radius lokasi ${user.site.name} (${distanceMeters} m dari batas maksimal ${user.site.radiusMeters} m). Jika sudah terlanjur berangkat dinas, hubungi Admin untuk membuka izin absen pulang luar area.`,
             distanceMeters,
             radiusMeters: user.site.radiusMeters,
           },
@@ -613,7 +764,7 @@ export async function POST(request: NextRequest) {
       let outNotes = rawNotes || null;
       if (
         outNotes &&
-        isDinasActive &&
+        (isDinasActive || isDinasLanjutanActive) &&
         !outNotes.toLowerCase().startsWith("[dinas]")
       ) {
         outNotes = `[Dinas] ${outNotes}`;
@@ -650,6 +801,9 @@ export async function POST(request: NextRequest) {
         updated = await prisma.attendance.update({
           where: { id: target.id },
           data: {
+            dinasStage: isDinasLanjutanActive
+              ? "COMPLETED"
+              : target.dinasStage,
             checkOutTime: now,
             checkOutLat: latitude,
             checkOutLng: longitude,
@@ -676,8 +830,9 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        message:
-          "Absen pulang berhasil dicatat. Terima kasih atas kerja Anda hari ini!",
+        message: isDinasLanjutanActive
+          ? "Absen pulang dinas berhasil dicatat! Jam masuk awal dan pulang akhir telah tersimpan."
+          : "Absen pulang berhasil dicatat. Terima kasih atas kerja Anda hari ini!",
         isDeviceMismatch: target.isDeviceMismatch || deviceEval.isDeviceMismatch,
         deviceMismatchNote: mergedMismatchNote,
         attendance: updated,

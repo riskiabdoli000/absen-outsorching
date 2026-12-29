@@ -72,6 +72,11 @@ interface DashboardState {
     checkOutTime: string | null;
     status: string;
     isWfh?: boolean;
+    allowOutsideCheckOut?: boolean;
+    dinasStage?: string;
+    midCheckOutTime?: string | null;
+    dinasCheckInTime?: string | null;
+    dinasCheckInNotes?: string | null;
     shift?: ShiftOption | null;
   } | null;
 }
@@ -99,6 +104,7 @@ export default function MobileAbsenPage() {
 
   const [notes, setNotes] = useState("");
   const [isDinasLuar, setIsDinasLuar] = useState(false);
+  const [dinasFollowUpMode, setDinasFollowUpMode] = useState(false);
   const [workMode, setWorkMode] = useState<"WFO" | "WFH">("WFO");
   const [attendanceTab, setAttendanceTab] = useState<
     "ATTENDANCE" | "LEAVE" | "LIBUR"
@@ -421,12 +427,24 @@ export default function MobileAbsenPage() {
 
   const site = info?.user.site;
   const activeAtt = info?.activeAttendance;
+  const dinasStage = activeAtt?.dinasStage ?? "NONE";
+  const isDinasLanjutanActive = dinasStage === "ACTIVE";
+  const adminAllowedOutsideCheckOut = Boolean(activeAtt?.allowOutsideCheckOut);
   const isLeave =
     activeAtt && ["IZIN", "SAKIT", "CUTI", "LIBUR"].includes(activeAtt.status);
   const isCheckOut = Boolean(activeAtt?.checkInTime && !activeAtt?.checkOutTime);
   const isDoneToday = Boolean(activeAtt?.checkInTime && activeAtt?.checkOutTime);
+  const canStartDinasFollowUp = Boolean(
+    isDoneToday &&
+      dinasStage === "NONE" &&
+      (activeAtt?.status === "HADIR" || activeAtt?.status === "TERLAMBAT")
+  );
   const isHolidayBlocked = Boolean(
-    info?.isHolidayToday && !isCheckOut && !isLeave && !isDoneToday
+    info?.isHolidayToday &&
+      !isCheckOut &&
+      !isLeave &&
+      !isDoneToday &&
+      !dinasFollowUpMode
   );
 
   const isSecurityUser = (info?.user.position?.name ?? "")
@@ -446,27 +464,51 @@ export default function MobileAbsenPage() {
   const isInsideRadius =
     distance !== null && site ? distance <= site.radiusMeters : false;
   const allowOutside = info?.user.position?.allowOutsideRadius ?? false;
-  const isLeaveMode = !isCheckOut && attendanceTab === "LEAVE";
-  const isLiburMode = !isCheckOut && isSecurityUser && attendanceTab === "LIBUR";
+  const isLeaveMode = !isCheckOut && !dinasFollowUpMode && attendanceTab === "LEAVE";
+  const isLiburMode =
+    !isCheckOut && !dinasFollowUpMode && isSecurityUser && attendanceTab === "LIBUR";
   const isNoSelfieMode = isLeaveMode || isLiburMode;
   const canChooseWfh = Boolean(
     !isNoSelfieMode &&
+      !dinasFollowUpMode &&
+      !isDinasLanjutanActive &&
       (info?.isWfhAllowedToday || (isCheckOut && activeAtt?.isWfh))
   );
   const wfhMode = canChooseWfh && workMode === "WFH";
+  const canBypassOutRadius =
+    isCheckOut && (isDinasLanjutanActive || adminAllowedOutsideCheckOut);
   const radiusBlocked =
     !isNoSelfieMode &&
+    !dinasFollowUpMode &&
     distance !== null &&
     !isInsideRadius &&
     !allowOutside &&
-    !wfhMode;
+    !wfhMode &&
+    !canBypassOutRadius;
   const dinasMode =
     !isNoSelfieMode &&
-    allowOutside &&
-    (isDinasLuar || (distance !== null && !isInsideRadius));
+    (dinasFollowUpMode ||
+      (allowOutside && (isDinasLuar || (distance !== null && !isInsideRadius))));
   const trimmedNotesLength = notes.trim().length;
   const leaveNotesInvalid = isLeaveMode && trimmedNotesLength < 20;
   const notesMissing = dinasMode && trimmedNotesLength === 0;
+
+  function startDinasFollowUp() {
+    setPhotoDataUrl(null);
+    setNotes("");
+    setSubmitResult(null);
+    setDinasFollowUpMode(true);
+    fetchLocation();
+    startCamera();
+  }
+
+  function cancelDinasFollowUp() {
+    setDinasFollowUpMode(false);
+    setPhotoDataUrl(null);
+    setNotes("");
+    setSubmitResult(null);
+    stopCamera();
+  }
 
   function handleTabSwitch(tab: "ATTENDANCE" | "LEAVE" | "LIBUR") {
     if (tab === attendanceTab) return;
@@ -510,17 +552,26 @@ export default function MobileAbsenPage() {
               shiftId: selectedShiftId,
               device,
             }
-          : {
-              type: isCheckOut ? "CHECK_OUT" : "CHECK_IN",
-              latitude: coords.lat,
-              longitude: coords.lng,
-              photoDataUrl,
-              notes,
-              isDinasLuar: dinasMode,
-              isWfh: wfhMode,
-              shiftId: !isCheckOut ? selectedShiftId : undefined,
-              device,
-            };
+          : dinasFollowUpMode
+            ? {
+                type: "DINAS_CHECK_IN",
+                latitude: coords.lat,
+                longitude: coords.lng,
+                photoDataUrl,
+                notes,
+                device,
+              }
+            : {
+                type: isCheckOut ? "CHECK_OUT" : "CHECK_IN",
+                latitude: coords.lat,
+                longitude: coords.lng,
+                photoDataUrl,
+                notes,
+                isDinasLuar: dinasMode,
+                isWfh: wfhMode,
+                shiftId: !isCheckOut ? selectedShiftId : undefined,
+                device,
+              };
 
       const res = await fetch("/api/employee/attendance", {
         method: "POST",
@@ -571,24 +622,44 @@ export default function MobileAbsenPage() {
       <div className="flex items-center justify-between gap-2">
         <div>
           <h1 className="text-lg font-extrabold text-[#0f2a33]">
-            {isCheckOut ? "Absen Pulang" : "Absen Masuk"}
+            {dinasFollowUpMode
+              ? "Absen Masuk Dinas"
+              : isCheckOut
+                ? isDinasLanjutanActive
+                  ? "Absen Pulang (Akhir Dinas)"
+                  : "Absen Pulang"
+                : "Absen Masuk"}
           </h1>
           <p className="text-xs text-[#567079]">
-            {activeShiftDisplay
-              ? `${activeShiftDisplay.name} (${activeShiftDisplay.startTime} - ${activeShiftDisplay.endTime})`
-              : "Pastikan lokasi & selfie jelas"}
+            {dinasFollowUpMode
+              ? "Bebas radius kantor • Jam masuk awal tetap terjaga"
+              : activeShiftDisplay
+                ? `${activeShiftDisplay.name} (${activeShiftDisplay.startTime} - ${activeShiftDisplay.endTime})`
+                : "Pastikan lokasi & selfie jelas"}
           </p>
           {activeShiftDisplay?.isCustomSchedule &&
-            activeShiftDisplay.ruleSummary && (
+            activeShiftDisplay.ruleSummary &&
+            !dinasFollowUpMode && (
               <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800">
                 {activeShiftDisplay.ruleSummary}
               </span>
             )}
         </div>
-        {isCheckOut && activeAtt?.checkInTime && (
-          <span className="text-[11px] font-semibold bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2] px-2.5 py-1 rounded-full">
-            Masuk: {formatTimeWib(activeAtt.checkInTime)}
-          </span>
+        {dinasFollowUpMode ? (
+          <button
+            type="button"
+            onClick={cancelDinasFollowUp}
+            className="text-[11px] font-bold bg-white text-[#567079] hover:text-[#0f2a33] border border-slate-200 px-3 py-1.5 rounded-full"
+          >
+            Batal
+          </button>
+        ) : (
+          isCheckOut &&
+          activeAtt?.checkInTime && (
+            <span className="text-[11px] font-semibold bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2] px-2.5 py-1 rounded-full">
+              Masuk: {formatTimeWib(activeAtt.checkInTime)}
+            </span>
+          )
         )}
       </div>
 
@@ -611,16 +682,53 @@ export default function MobileAbsenPage() {
             </>
           )}
         </div>
-      ) : isDoneToday ? (
-        <div className="bg-[#e6f7fa] border border-[#bfeaf2] rounded-2xl p-5 text-center space-y-2">
-          <CheckCircle2 className="w-10 h-10 text-[#009cb3] mx-auto" />
-          <p className="text-sm font-bold text-[#0f2a33]">
-            Absen Masuk & Pulang Hari Ini Sudah Selesai
-          </p>
-          <p className="text-xs text-[#007c92]">
-            Masuk: {formatTimeWib(activeAtt?.checkInTime)} &bull; Pulang:{" "}
-            {formatTimeWib(activeAtt?.checkOutTime)}
-          </p>
+      ) : isDoneToday && !dinasFollowUpMode ? (
+        <div className="space-y-3">
+          <div className="bg-[#e6f7fa] border border-[#bfeaf2] rounded-2xl p-5 text-center space-y-2">
+            <CheckCircle2 className="w-10 h-10 text-[#009cb3] mx-auto" />
+            <p className="text-sm font-bold text-[#0f2a33]">
+              Absen Masuk &amp; Pulang Hari Ini Sudah Selesai
+            </p>
+            <p className="text-xs text-[#007c92]">
+              Masuk: {formatTimeWib(activeAtt?.checkInTime)} &bull; Pulang:{" "}
+              {formatTimeWib(activeAtt?.checkOutTime)}
+            </p>
+            {dinasStage === "COMPLETED" && (
+              <div className="pt-1">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-[#006b7f] border border-[#bfeaf2] text-[10px] font-bold">
+                  Termasuk Dinas Lanjutan (Keluar{" "}
+                  {formatTimeWib(activeAtt?.midCheckOutTime)} &bull; Masuk Dinas{" "}
+                  {formatTimeWib(activeAtt?.dinasCheckInTime)})
+                </span>
+              </div>
+            )}
+          </div>
+
+          {canStartDinasFollowUp && (
+            <div className="glass-card rounded-3xl p-4 space-y-3 border border-amber-200/80 bg-amber-50/50">
+              <div className="flex items-start gap-2.5">
+                <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs text-[#0f2a33]">
+                  <p className="font-extrabold">Ada Tugas Dinas Setelah Pulang?</p>
+                  <p className="text-[11px] text-[#567079] leading-relaxed">
+                    Jika Anda baru saja absen pulang sementara dari kantor untuk
+                    melanjutkan <strong>tugas dinas luar</strong>, Anda dapat
+                    melakukan <strong>Absen Masuk Dinas</strong> (1 kali hari
+                    ini). Jam masuk pertama tetap terjaga dan nanti bisa absen
+                    pulang dari lokasi dinas.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={startDinasFollowUp}
+                className="w-full py-3 rounded-full bg-[#0a5e70] hover:bg-[#074857] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition"
+              >
+                <Camera className="w-4 h-4" />
+                Lanjut Absen Masuk Dinas
+              </button>
+            </div>
+          )}
         </div>
       ) : isHolidayBlocked ? (
         <div className="glass-card rounded-3xl p-6 text-center space-y-4">
@@ -692,7 +800,7 @@ export default function MobileAbsenPage() {
       ) : (
         <>
           {/* Tab Pemilih Hadir Kerja vs Izin / Sakit (+ Libur khusus Security) */}
-          {!isCheckOut && (
+          {!isCheckOut && !dinasFollowUpMode && (
             <div
               className={`glass-card rounded-3xl p-1.5 grid gap-1.5 ${
                 isSecurityUser ? "grid-cols-3" : "grid-cols-2"
@@ -920,7 +1028,7 @@ export default function MobileAbsenPage() {
           )}
 
           {/* Info Lepas Piket Shift Malam Kemarin */}
-          {!isCheckOut && info?.yesterdayCompletedOvernight && (
+          {!isCheckOut && !dinasFollowUpMode && info?.yesterdayCompletedOvernight && (
             <div className="rounded-2xl bg-indigo-50/90 border border-indigo-200 px-3.5 py-2.5 text-[11px] text-indigo-950 leading-relaxed">
               <strong className="text-indigo-800">
                 Lepas Piket Shift Malam Kemarin:
@@ -935,7 +1043,7 @@ export default function MobileAbsenPage() {
           )}
 
           {/* Pilihan Shift Khusus Security (Rolling Shift saat Check-In / Izin) */}
-          {!isCheckOut && !isLiburMode && availableShifts.length > 0 && (
+          {!isCheckOut && !dinasFollowUpMode && !isLiburMode && availableShifts.length > 0 && (
             <div className="glass-card rounded-3xl p-4 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#0f2a33]">
@@ -1040,6 +1148,14 @@ export default function MobileAbsenPage() {
                     <Home className="w-3.5 h-3.5" />
                     Mode WFH (Luar Area)
                   </span>
+                ) : dinasFollowUpMode || isDinasLanjutanActive ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                    Mode Dinas (Bebas Radius)
+                  </span>
+                ) : adminAllowedOutsideCheckOut && isCheckOut ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    Izin Pulang Luar Area (Admin)
+                  </span>
                 ) : allowOutside ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
                     Absen Dinas Luar
@@ -1069,7 +1185,7 @@ export default function MobileAbsenPage() {
               </div>
             )}
 
-            {allowOutside && !isNoSelfieMode && (
+            {allowOutside && !isNoSelfieMode && !dinasFollowUpMode && !isDinasLanjutanActive && (
               <div className="pt-1">
                 <label className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50/80 border border-amber-200/80 px-3.5 py-2.5 cursor-pointer">
                   <div className="text-[11px] text-amber-900">
@@ -1091,11 +1207,28 @@ export default function MobileAbsenPage() {
               </div>
             )}
 
+            {isCheckOut && isDinasLanjutanActive && (
+              <div className="rounded-2xl bg-amber-50/85 border border-amber-200 px-3 py-2 text-[11px] text-amber-900">
+                <strong>Sedang Tugas Dinas:</strong> Anda dapat melakukan absen
+                pulang dari lokasi dinas (di luar radius kantor).
+              </div>
+            )}
+
+            {isCheckOut && !isDinasLanjutanActive && adminAllowedOutsideCheckOut && (
+              <div className="rounded-2xl bg-emerald-50/85 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-900">
+                <strong>Izin Admin Aktif:</strong> Admin telah membuka akses
+                absen pulang luar area. Setelah absen pulang ini, Anda bisa
+                lanjutkan <em>Absen Masuk Dinas</em> bila sedang bertugas dinas.
+              </div>
+            )}
+
             {radiusBlocked && (
               <p className="text-[11px] text-rose-600 font-medium">
-                {canChooseWfh
-                  ? "Anda berada di luar radius kantor. Silakan pilih mode WFH di atas atau mendekat ke lokasi BBPOM."
-                  : "Anda wajib berada di dalam radius lokasi penempatan untuk melakukan absensi."}
+                {isCheckOut
+                  ? "Anda berada di luar radius kantor. Jika sudah terlanjur berangkat dinas, hubungi Admin untuk membuka izin absen pulang luar area."
+                  : canChooseWfh
+                    ? "Anda berada di luar radius kantor. Silakan pilih mode WFH di atas atau mendekat ke lokasi BBPOM."
+                    : "Anda wajib berada di dalam radius lokasi penempatan untuk melakukan absensi."}
               </p>
             )}
           </div>
@@ -1277,9 +1410,13 @@ export default function MobileAbsenPage() {
                 ? "Kirim Status Libur"
                 : isLeaveMode
                   ? `Kirim Keterangan ${leaveSubType === "SAKIT" ? "Sakit" : "Izin"}`
-                  : isCheckOut
-                    ? "Kirim Absen Pulang"
-                    : "Kirim Absen Masuk"}
+                  : dinasFollowUpMode
+                    ? "Kirim Absen Masuk Dinas"
+                    : isCheckOut
+                      ? isDinasLanjutanActive
+                        ? "Kirim Absen Pulang Dinas"
+                        : "Kirim Absen Pulang"
+                      : "Kirim Absen Masuk"}
           </button>
         </>
       )}

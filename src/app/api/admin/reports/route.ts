@@ -10,6 +10,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const monthParam =
     searchParams.get("month") || getWibDateString(new Date()).slice(0, 7);
+  const dayParam = searchParams.get("day");
   const siteId = searchParams.get("siteId");
   const positionId = searchParams.get("positionId");
 
@@ -22,9 +23,15 @@ export async function GET(request: Request) {
 
   const report = await getMonthlyReportData({
     monthParam,
+    dayParam,
     siteId,
     positionId,
   });
 
-  return NextResponse.json({ month: report.month, rows: report.rows });
+  return NextResponse.json({
+    month: report.month,
+    day: report.day,
+    periodLabel: report.periodLabel,
+    rows: report.rows,
+  });
 }

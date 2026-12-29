@@ -68,6 +68,17 @@ export async function PATCH(
       }
     }
 
+    const hasManualEdit =
+      nextStatus !== undefined ||
+      body.notes !== undefined ||
+      nextCheckIn !== undefined ||
+      nextCheckOut !== undefined;
+
+    const allowOutsideCheckOut =
+      body.allowOutsideCheckOut !== undefined
+        ? Boolean(body.allowOutsideCheckOut)
+        : undefined;
+
     const updated = await prisma.attendance.update({
       where: { id: attId },
       data: {
@@ -80,7 +91,8 @@ export async function PATCH(
             : undefined,
         checkInTime: nextCheckIn,
         checkOutTime: nextCheckOut,
-        isManualCorrection: true,
+        allowOutsideCheckOut,
+        ...(hasManualEdit ? { isManualCorrection: true } : {}),
       },
     });
 

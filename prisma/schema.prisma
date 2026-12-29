@@ -173,11 +173,25 @@ model Attendance {
   deviceOwnerUserId  Int?
   deviceOwner        User?            @relation("DeviceOwnerAttendances", fields: [deviceOwnerUserId], references: [id], onDelete: SetNull)
   deviceMismatchNote String?          @db.VarChar(255)
-  status             AttendanceStatus @default(HADIR)
-  notes              String?          @db.Text
-  isManualCorrection Boolean          @default(false)
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
+  status               AttendanceStatus @default(HADIR)
+  notes                String?          @db.Text
+  isManualCorrection   Boolean          @default(false)
+  allowOutsideCheckOut Boolean          @default(false)
+  dinasStage           String           @default("NONE") @db.VarChar(20) // "NONE" | "ACTIVE" | "COMPLETED"
+  midCheckOutTime      DateTime?
+  midCheckOutLat       Float?
+  midCheckOutLng       Float?
+  midCheckOutDistance  Int?
+  midCheckOutPhoto     String?          @db.VarChar(255)
+  midCheckOutNotes     String?          @db.Text
+  dinasCheckInTime     DateTime?
+  dinasCheckInLat      Float?
+  dinasCheckInLng      Float?
+  dinasCheckInDistance Int?
+  dinasCheckInPhoto    String?          @db.VarChar(255)
+  dinasCheckInNotes    String?          @db.Text
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
 
   @@unique([userId, date])
   @@index([date])

@@ -60,6 +60,8 @@ export async function GET(
             OR: [
               { checkInPhoto: { endsWith: relSuffix } },
               { checkOutPhoto: { endsWith: relSuffix } },
+              { midCheckOutPhoto: { endsWith: relSuffix } },
+              { dinasCheckInPhoto: { endsWith: relSuffix } },
             ],
           },
           select: { id: true },

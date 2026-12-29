@@ -43,7 +43,10 @@ export interface MonthlyReportTotals {
 
 export interface MonthlyReportResult {
   month: string;
+  day: string;
   monthTitle: string;
+  periodLabel: string;
+  periodSlug: string;
   siteLabel: string;
   siteAddress: string;
   positionLabel: string;
@@ -61,6 +64,18 @@ export function formatReportMonthTitle(monthStr: string): string {
   });
 }
 
+export function formatReportDayTitle(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("id-ID", {
+    timeZone: "UTC",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
 export function formatShiftDisplay(position: string, shift: string): string {
   return position.toLowerCase().includes("security")
     ? "Rolling Shift (Pagi / Malam)"
@@ -69,6 +84,7 @@ export function formatShiftDisplay(position: string, shift: string): string {
 
 export async function getMonthlyReportData(params: {
   monthParam?: string | null;
+  dayParam?: string | null;
   siteId?: string | null;
   positionId?: string | null;
   search?: string | null;
@@ -83,6 +99,19 @@ export async function getMonthlyReportData(params: {
   const [yearStr, monthStr] = month.split("-");
   const year = Number(yearStr);
   const monthNum = Number(monthStr);
+  const maxDaysInMonth = new Date(Date.UTC(year, monthNum, 0)).getUTCDate();
+
+  const rawDay = params.dayParam?.trim() ?? "";
+  let day = "all";
+  let targetDate: Date | null = null;
+  if (rawDay && rawDay !== "all" && /^\d{1,2}$/.test(rawDay)) {
+    const parsedDay = Number(rawDay);
+    if (Number.isInteger(parsedDay) && parsedDay >= 1 && parsedDay <= maxDaysInMonth) {
+      day = String(parsedDay).padStart(2, "0");
+      targetDate = parseDateOnly(`${yearStr}-${monthStr}-${day}`);
+    }
+  }
+
   const monthStart = parseDateOnly(`${yearStr}-${monthStr}-01`);
   const nextMonth = monthNum === 12 ? 1 : monthNum + 1;
   const nextYear = monthNum === 12 ? year + 1 : year;
@@ -122,12 +151,14 @@ export async function getMonthlyReportData(params: {
         site: { select: { id: true, name: true } },
         shift: { select: { id: true, name: true } },
         attendances: {
-          where: {
-            date: {
-              gte: monthStart,
-              lt: monthEnd,
-            },
-          },
+          where: targetDate
+            ? { date: targetDate }
+            : {
+                date: {
+                  gte: monthStart,
+                  lt: monthEnd,
+                },
+              },
         },
       },
       orderBy: [{ position: { name: "asc" } }, { name: "asc" }],
@@ -234,9 +265,17 @@ export async function getMonthlyReportData(params: {
     }
   );
 
+  const monthTitle = formatReportMonthTitle(month);
+  const periodSlug = day !== "all" ? `${month}-${day}` : month;
+  const periodLabel =
+    day !== "all" ? formatReportDayTitle(periodSlug) : monthTitle;
+
   return {
     month,
-    monthTitle: formatReportMonthTitle(month),
+    day,
+    monthTitle,
+    periodLabel,
+    periodSlug,
     siteLabel: selectedSite
       ? `${selectedSite.clientName || selectedSite.name}`
       : "Semua Lokasi (BBPOM di Palembang)",

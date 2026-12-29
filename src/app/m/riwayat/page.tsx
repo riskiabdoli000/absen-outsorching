@@ -27,6 +27,12 @@ interface AttendanceRecord {
   checkOutDistance: number | null;
   checkInPhoto: string | null;
   checkOutPhoto: string | null;
+  dinasStage?: string;
+  midCheckOutTime?: string | null;
+  midCheckOutPhoto?: string | null;
+  dinasCheckInTime?: string | null;
+  dinasCheckInPhoto?: string | null;
+  dinasCheckInNotes?: string | null;
   status: string;
   notes: string | null;
   site: { name: string };
@@ -590,13 +596,44 @@ export default function MobileHistoryPage() {
               </span>
             </div>
 
+            {selectedRecord.dinasStage &&
+              selectedRecord.dinasStage !== "NONE" && (
+                <div className="rounded-xl bg-[#eef8fb] border border-[#bfeaf2] p-2.5 text-xs text-[#006b7f] space-y-1">
+                  <p className="font-bold">
+                    Riwayat Dinas Lanjutan (
+                    {selectedRecord.dinasStage === "ACTIVE"
+                      ? "Sedang Dinas"
+                      : "Selesai"}
+                    )
+                  </p>
+                  <p className="text-[11px]">
+                    Pulang Sementara:{" "}
+                    <strong>
+                      {formatTimeWib(selectedRecord.midCheckOutTime)} WIB
+                    </strong>{" "}
+                    &bull; Masuk Dinas:{" "}
+                    <strong>
+                      {formatTimeWib(selectedRecord.dinasCheckInTime)} WIB
+                    </strong>
+                  </p>
+                  {selectedRecord.dinasCheckInNotes && (
+                    <p className="text-[11px] text-[#0f2a33]">
+                      {selectedRecord.dinasCheckInNotes}
+                    </p>
+                  )}
+                </div>
+              )}
+
             {selectedRecord.notes && (
               <div className="rounded-xl bg-amber-50 border border-amber-100 p-2.5 text-xs text-amber-900">
                 <strong>Catatan:</strong> {selectedRecord.notes}
               </div>
             )}
 
-            {(selectedRecord.checkInPhoto || selectedRecord.checkOutPhoto) && (
+            {(selectedRecord.checkInPhoto ||
+              selectedRecord.midCheckOutPhoto ||
+              selectedRecord.dinasCheckInPhoto ||
+              selectedRecord.checkOutPhoto) && (
               <div className="grid grid-cols-2 gap-3 pt-1">
                 {selectedRecord.checkInPhoto && (
                   <button
@@ -615,6 +652,48 @@ export default function MobileHistoryPage() {
                     <img
                       src={selectedRecord.checkInPhoto}
                       alt="Foto Masuk"
+                      className="w-full aspect-[4/3] object-cover rounded-xl border border-slate-200 group-hover:opacity-90 transition"
+                    />
+                  </button>
+                )}
+                {selectedRecord.midCheckOutPhoto && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setZoomPhoto({
+                        url: selectedRecord.midCheckOutPhoto!,
+                        title: `Foto Pulang Sementara (${selectedShortHeader})`,
+                      })
+                    }
+                    className="text-left group"
+                  >
+                    <p className="text-[10px] font-semibold text-slate-500 mb-1">
+                      Pulang Sementara
+                    </p>
+                    <img
+                      src={selectedRecord.midCheckOutPhoto}
+                      alt="Foto Pulang Sementara"
+                      className="w-full aspect-[4/3] object-cover rounded-xl border border-slate-200 group-hover:opacity-90 transition"
+                    />
+                  </button>
+                )}
+                {selectedRecord.dinasCheckInPhoto && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setZoomPhoto({
+                        url: selectedRecord.dinasCheckInPhoto!,
+                        title: `Foto Masuk Dinas (${selectedShortHeader})`,
+                      })
+                    }
+                    className="text-left group"
+                  >
+                    <p className="text-[10px] font-semibold text-slate-500 mb-1">
+                      Masuk Dinas
+                    </p>
+                    <img
+                      src={selectedRecord.dinasCheckInPhoto}
+                      alt="Foto Masuk Dinas"
                       className="w-full aspect-[4/3] object-cover rounded-xl border border-slate-200 group-hover:opacity-90 transition"
                     />
                   </button>

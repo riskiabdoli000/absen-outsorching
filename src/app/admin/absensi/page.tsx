@@ -57,6 +57,20 @@ interface AttendanceRow {
   status: string;
   notes: string | null;
   isManualCorrection: boolean;
+  allowOutsideCheckOut?: boolean;
+  dinasStage?: string;
+  midCheckOutTime?: string | null;
+  midCheckOutLat?: number | null;
+  midCheckOutLng?: number | null;
+  midCheckOutDistance?: number | null;
+  midCheckOutPhoto?: string | null;
+  midCheckOutNotes?: string | null;
+  dinasCheckInTime?: string | null;
+  dinasCheckInLat?: number | null;
+  dinasCheckInLng?: number | null;
+  dinasCheckInDistance?: number | null;
+  dinasCheckInPhoto?: string | null;
+  dinasCheckInNotes?: string | null;
   user: {
     id: number;
     nik: string;
@@ -152,6 +166,9 @@ export default function AdminAbsensiPage() {
     }>;
   } | null>(null);
   const [deletingAtt, setDeletingAtt] = useState(false);
+  const [togglingOutsideId, setTogglingOutsideId] = useState<number | null>(
+    null
+  );
 
   const loadData = useCallback(
     async (isManual = false) => {
@@ -360,6 +377,34 @@ export default function AdminAbsensiPage() {
       }
     } finally {
       setDeletingAtt(false);
+    }
+  }
+
+  async function handleToggleOutsideCheckOut(row: AttendanceRow) {
+    const nextValue = !row.allowOutsideCheckOut;
+    setTogglingOutsideId(row.id);
+    try {
+      const res = await fetch(`/api/admin/attendances/${row.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allowOutsideCheckOut: nextValue }),
+      });
+      if (res.ok) {
+        setRows((prev) =>
+          prev.map((item) =>
+            item.id === row.id
+              ? { ...item, allowOutsideCheckOut: nextValue }
+              : item
+          )
+        );
+        setSelected((prev) =>
+          prev && prev.id === row.id
+            ? { ...prev, allowOutsideCheckOut: nextValue }
+            : prev
+        );
+      }
+    } finally {
+      setTogglingOutsideId(null);
     }
   }
 
@@ -902,6 +947,23 @@ export default function AdminAbsensiPage() {
                           >
                             {r.status}
                           </span>
+                          {r.dinasStage === "ACTIVE" && (
+                            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                              Sedang Dinas
+                            </span>
+                          )}
+                          {r.dinasStage === "COMPLETED" && (
+                            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] whitespace-nowrap">
+                              Dinas Lanjutan
+                            </span>
+                          )}
+                          {r.allowOutsideCheckOut &&
+                            !r.checkOutTime &&
+                            r.dinasStage !== "ACTIVE" && (
+                              <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                                Izin Pulang Luar
+                              </span>
+                            )}
                           {r.isDeviceMismatch && (
                             <span
                               title={r.deviceMismatchNote || "Perangkat berbeda"}
@@ -920,14 +982,39 @@ export default function AdminAbsensiPage() {
                       </td>
 
                       <td className="px-4 py-3.5 text-center">
-                        <button
-                          type="button"
-                          onClick={() => setSelected(r)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 hover:bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] font-bold transition shadow-2xs whitespace-nowrap"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          Detail GPS
-                        </button>
+                        <div className="flex flex-col items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelected(r)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 hover:bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] font-bold transition shadow-2xs whitespace-nowrap"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            Detail GPS
+                          </button>
+                          {r.checkInTime &&
+                            !r.checkOutTime &&
+                            (r.status === "HADIR" ||
+                              r.status === "TERLAMBAT") &&
+                            r.dinasStage !== "ACTIVE" && (
+                              <button
+                                type="button"
+                                disabled={togglingOutsideId === r.id}
+                                onClick={() => handleToggleOutsideCheckOut(r)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold border transition whitespace-nowrap disabled:opacity-50 ${
+                                  r.allowOutsideCheckOut
+                                    ? "bg-emerald-50 hover:bg-rose-50 text-emerald-700 hover:text-rose-700 border-emerald-200 hover:border-rose-200"
+                                    : "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200"
+                                }`}
+                              >
+                                <MapPin className="w-3 h-3 shrink-0" />
+                                {togglingOutsideId === r.id
+                                  ? "Menyimpan..."
+                                  : r.allowOutsideCheckOut
+                                    ? "Cabut Izin Luar"
+                                    : "Izinkan Pulang Luar"}
+                              </button>
+                            )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1161,13 +1248,122 @@ export default function AdminAbsensiPage() {
               </div>
             )}
 
+            {selected.dinasStage && selected.dinasStage !== "NONE" && (
+              <div className="rounded-2xl bg-[#eef8fb] border border-[#bfeaf2] p-4 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-extrabold text-[#006b7f]">
+                    Riwayat Dinas Lanjutan (
+                    {selected.dinasStage === "ACTIVE"
+                      ? "Sedang Bertugas Dinas"
+                      : "Selesai"}
+                    )
+                  </p>
+                  {selected.dinasCheckInNotes && (
+                    <span className="text-[11px] font-semibold text-[#0f2a33]">
+                      {selected.dinasCheckInNotes}
+                    </span>
+                  )}
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div className="bg-white border border-[#dceff4] rounded-2xl p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-extrabold text-[#0f2a33]">
+                        Pulang Sementara:{" "}
+                        {formatTimeWib(selected.midCheckOutTime)} WIB
+                      </p>
+                      {selected.midCheckOutLat && selected.midCheckOutLng && (
+                        <a
+                          href={`https://www.google.com/maps?q=${selected.midCheckOutLat},${selected.midCheckOutLng}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[#007c92] font-bold hover:underline"
+                        >
+                          <MapPin className="w-3 h-3" />
+                          Maps ({selected.midCheckOutDistance ?? "-"} m)
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                    {selected.midCheckOutPhoto ? (
+                      <img
+                        src={selected.midCheckOutPhoto}
+                        alt="Foto Pulang Sementara"
+                        className="w-full aspect-[3/4] object-cover rounded-xl border border-[#bfeaf2]"
+                      />
+                    ) : (
+                      <div className="h-32 rounded-xl bg-slate-50 border border-dashed border-[#bfeaf2] flex items-center justify-center text-[#567079]">
+                        Tidak ada foto pulang sementara
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="bg-white border border-[#dceff4] rounded-2xl p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-extrabold text-[#0f2a33]">
+                        Masuk Dinas: {formatTimeWib(selected.dinasCheckInTime)}{" "}
+                        WIB
+                      </p>
+                      {selected.dinasCheckInLat && selected.dinasCheckInLng && (
+                        <a
+                          href={`https://www.google.com/maps?q=${selected.dinasCheckInLat},${selected.dinasCheckInLng}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[#007c92] font-bold hover:underline"
+                        >
+                          <MapPin className="w-3 h-3" />
+                          Maps ({selected.dinasCheckInDistance ?? "-"} m)
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                    {selected.dinasCheckInPhoto ? (
+                      <img
+                        src={selected.dinasCheckInPhoto}
+                        alt="Foto Masuk Dinas"
+                        className="w-full aspect-[3/4] object-cover rounded-xl border border-[#bfeaf2]"
+                      />
+                    ) : (
+                      <div className="h-32 rounded-xl bg-slate-50 border border-dashed border-[#bfeaf2] flex items-center justify-center text-[#567079]">
+                        Tidak ada foto masuk dinas
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {selected.notes && (
               <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900">
                 <strong>Catatan:</strong> {selected.notes}
               </div>
             )}
 
-            <div className="pt-2 border-t border-[#e4f2f6] flex items-center justify-end">
+            <div className="pt-2 border-t border-[#e4f2f6] flex flex-wrap items-center justify-between gap-2">
+              {selected.checkInTime &&
+              !selected.checkOutTime &&
+              (selected.status === "HADIR" ||
+                selected.status === "TERLAMBAT") &&
+              selected.dinasStage !== "ACTIVE" ? (
+                <button
+                  type="button"
+                  disabled={togglingOutsideId === selected.id}
+                  onClick={() => handleToggleOutsideCheckOut(selected)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-bold transition disabled:opacity-50 ${
+                    selected.allowOutsideCheckOut
+                      ? "bg-emerald-50 hover:bg-rose-50 text-emerald-700 hover:text-rose-700 border-emerald-200 hover:border-rose-200"
+                      : "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200"
+                  }`}
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  {togglingOutsideId === selected.id
+                    ? "Menyimpan..."
+                    : selected.allowOutsideCheckOut
+                      ? "Cabut Izin Pulang Luar Area"
+                      : "Izinkan Pulang Luar Area (Dinas)"}
+                </button>
+              ) : (
+                <span />
+              )}
               <button
                 type="button"
                 disabled={deletingAtt}

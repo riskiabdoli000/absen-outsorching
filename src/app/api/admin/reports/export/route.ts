@@ -32,7 +32,7 @@ async function buildExcelReport(
   workbook.creator = "Balai Besar POM di Palembang";
   workbook.created = new Date();
 
-  const sheetTitle = `Rekap ${report.month}`.slice(0, 31);
+  const sheetTitle = `Rekap ${report.periodSlug}`.slice(0, 31);
   const ws = workbook.addWorksheet(sheetTitle, {
     pageSetup: {
       paperSize: 9, // A4
@@ -99,7 +99,7 @@ async function buildExcelReport(
   ws.mergeCells("A8:N8");
   ws.getRow(8).height = 20;
   const subCell = ws.getCell("A8");
-  subCell.value = `Periode: ${report.monthTitle}   |   Jabatan: ${report.positionLabel}   |   Lokasi: ${report.siteLabel}`;
+  subCell.value = `Periode: ${report.periodLabel}   |   Jabatan: ${report.positionLabel}   |   Lokasi: ${report.siteLabel}`;
   subCell.font = {
     name: "Calibri",
     size: 10,
@@ -374,7 +374,7 @@ async function buildPdfReport(
   doc.setFontSize(8.2);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(0, 107, 127);
-  doc.text(`Periode : ${report.monthTitle}`, marginX + 4, 48.5);
+  doc.text(`Periode : ${report.periodLabel}`, marginX + 4, 48.5);
   doc.text(`Jabatan : ${report.positionLabel}`, marginX + 86, 48.5);
   doc.text(`Lokasi : ${report.siteLabel}`, marginX + 165, 48.5);
 
@@ -528,7 +528,7 @@ async function buildPdfReport(
     doc,
     marginX,
     dateOnly: printed.dateOnly,
-    footerTitle: `Balai Besar POM di Palembang  •  Laporan Rekap Absensi (${report.monthTitle})`,
+    footerTitle: `Balai Besar POM di Palembang  •  Laporan Rekap Absensi (${report.periodLabel})`,
   });
 
   const pdfBytes = doc.output("arraybuffer");
@@ -543,6 +543,7 @@ export async function GET(request: Request) {
   const format = (searchParams.get("format") || "excel").toLowerCase();
   const monthParam =
     searchParams.get("month") || getWibDateString(new Date()).slice(0, 7);
+  const dayParam = searchParams.get("day");
   const siteId = searchParams.get("siteId");
   const positionId = searchParams.get("positionId");
   const search = searchParams.get("search");
@@ -563,12 +564,13 @@ export async function GET(request: Request) {
 
   const report = await getMonthlyReportData({
     monthParam,
+    dayParam,
     siteId,
     positionId,
     search,
   });
   const printed = getPrintedDateWib();
-  const safeBaseName = `Laporan-Absensi-BBPOM-Palembang-${report.month}`;
+  const safeBaseName = `Laporan-Absensi-BBPOM-Palembang-${report.periodSlug}`;
 
   if (format === "pdf") {
     const buffer = await buildPdfReport(report, printed);
