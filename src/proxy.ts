@@ -5,6 +5,7 @@ const EKSEKUTIF_ALLOWED_PREFIXES = [
   "/admin/absensi",
   "/admin/logbook",
   "/admin/izin",
+  "/admin/aktivitas",
   "/admin/pengaturan",
 ];
 

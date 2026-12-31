@@ -40,6 +40,13 @@ enum LeaveStatus {
   REJECTED
 }
 
+enum ActivityType {
+  LOGIN
+  LOGOUT
+  APPROVE_LEAVE
+  REJECT_LEAVE
+}
+
 model Position {
   id                 Int                    @id @default(autoincrement())
   name               String                 @unique @db.VarChar(100)
@@ -136,6 +143,8 @@ model User {
   pushSubscriptions        PushSubscription[]
   pushNotificationLogs     PushNotificationLog[]
   logbooks                 AttendanceLogbook[]
+  activityLogs             ActivityLog[]         @relation("ActivityActor")
+  targetedActivityLogs     ActivityLog[]         @relation("ActivityTarget")
   createdAt                DateTime       @default(now())
   updatedAt                DateTime       @updatedAt
 
@@ -315,4 +324,30 @@ model AttendanceLogbookPhoto {
 
   @@index([logbookId])
   @@map("attendance_logbook_photos")
+}
+
+model ActivityLog {
+  id           Int          @id @default(autoincrement())
+  type         ActivityType
+  actorId      Int?
+  actor        User?        @relation("ActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actorName    String       @db.VarChar(150)
+  actorNik     String       @db.VarChar(25)
+  actorRole    Role
+  targetUserId Int?
+  targetUser   User?        @relation("ActivityTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
+  targetName   String?      @db.VarChar(150)
+  targetNik    String?      @db.VarChar(25)
+  leaveId      Int?
+  description  String       @db.Text
+  metadataJson String?      @db.Text
+  ipAddress    String?      @db.VarChar(64)
+  userAgent    String?      @db.VarChar(255)
+  createdAt    DateTime     @default(now())
+
+  @@index([type])
+  @@index([actorId])
+  @@index([targetUserId])
+  @@index([createdAt])
+  @@map("activity_logs")
 }

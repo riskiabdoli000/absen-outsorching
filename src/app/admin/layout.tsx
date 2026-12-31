@@ -13,6 +13,7 @@ import {
   Clock,
   Database,
   FileCheck2,
+  History,
   Image as ImageIcon,
   KeyRound,
   LayoutDashboard,
@@ -46,6 +47,7 @@ const topMenuItemsBeforeMaster = [
 
 const topMenuItemsAfterMaster = [
   { href: "/admin/izin", label: "Approval Izin", icon: FileCheck2 },
+  { href: "/admin/aktivitas", label: "Log Aktivitas", icon: History },
   { href: "/admin/laporan", label: "Laporan Bulanan", icon: BarChart3 },
   { href: "/admin/pengaturan", label: "Pengaturan", icon: Settings },
 ];

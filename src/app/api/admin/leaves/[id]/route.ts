@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { AttendanceStatus } from "@prisma/client";
 import { requireAdminOrEksekutif } from "@/lib/admin-guard";
+import { extractUserAgent, recordActivityLog } from "@/lib/activity-log";
 import { getResolvedHolidayMapForDates } from "@/lib/holiday-sync";
 import { prisma } from "@/lib/prisma";
+import { extractClientIp } from "@/lib/rate-limit";
+import { formatDateId } from "@/lib/time";
 import { parseWfhDays } from "@/lib/wfh";
 
 export async function PATCH(
@@ -35,6 +38,9 @@ export async function PATCH(
       include: {
         user: {
           select: {
+            id: true,
+            nik: true,
+            name: true,
             siteId: true,
             shiftId: true,
             position: {
@@ -150,6 +156,33 @@ export async function PATCH(
       }
 
       return updatedLeave;
+    });
+
+    await recordActivityLog({
+      type: status === "APPROVED" ? "APPROVE_LEAVE" : "REJECT_LEAVE",
+      actorId: auth.session.userId,
+      actorName: auth.session.name,
+      actorNik: auth.session.nik,
+      actorRole: auth.session.role,
+      targetUserId: leave.user.id,
+      targetName: leave.user.name,
+      targetNik: leave.user.nik,
+      leaveId: leave.id,
+      description: `${auth.session.name} (${auth.session.role}) ${
+        status === "APPROVED" ? "menyetujui" : "menolak"
+      } pengajuan ${leave.type} milik ${leave.user.name} (${formatDateId(
+        leave.startDate
+      )} s.d. ${formatDateId(leave.endDate)}).`,
+      metadata: {
+        leaveType: leave.type,
+        startDate: leave.startDate.toISOString().slice(0, 10),
+        endDate: leave.endDate.toISOString().slice(0, 10),
+        reason: leave.reason,
+        reviewNote,
+        previousStatus: leave.status,
+      },
+      ipAddress: extractClientIp(request.headers),
+      userAgent: extractUserAgent(request.headers),
     });
 
     return NextResponse.json({ leave: updated });

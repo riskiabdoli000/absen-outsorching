@@ -11,6 +11,7 @@ import {
   evaluateAndBindEmployeeDevice,
   extractDeviceInfo,
 } from "@/lib/device-server";
+import { extractUserAgent, recordActivityLog } from "@/lib/activity-log";
 import {
   checkLoginRateLimit,
   clearLoginFailures,
@@ -118,6 +119,22 @@ export async function POST(request: NextRequest) {
       role: user.role,
       device: deviceInfo,
     });
+
+    if (user.role === "ADMIN" || user.role === "EKSEKUTIF") {
+      await recordActivityLog({
+        type: "LOGIN",
+        actorId: user.id,
+        actorName: user.name,
+        actorNik: user.nik,
+        actorRole: user.role,
+        description: `${user.name} (${user.role}) masuk ke panel monitoring.`,
+        metadata: {
+          deviceName: deviceInfo.deviceName ?? null,
+        },
+        ipAddress: clientIp,
+        userAgent: extractUserAgent(request.headers),
+      });
+    }
 
     const token = await signSessionToken({
       userId: user.id,
