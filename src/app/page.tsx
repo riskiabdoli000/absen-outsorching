@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const session = await getSession();
   if (session) {
-    if (session.role === "ADMIN") {
+    if (session.role === "ADMIN" || session.role === "EKSEKUTIF") {
       redirect("/admin");
     }
     redirect("/m");

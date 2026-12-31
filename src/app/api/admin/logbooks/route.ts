@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireAdminOrEksekutif } from "@/lib/admin-guard";
 import { prisma } from "@/lib/prisma";
 import { getWibDateString, parseValidDateOnly } from "@/lib/time";
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin();
+  const auth = await requireAdminOrEksekutif();
   if (auth.errorResponse) return auth.errorResponse;
 
   const { searchParams } = new URL(request.url);

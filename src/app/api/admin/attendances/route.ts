@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AttendanceStatus, Prisma } from "@prisma/client";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireAdmin, requireAdminOrEksekutif } from "@/lib/admin-guard";
 import { ensureAutoAlphaSynced, processAlphaForRange } from "@/lib/auto-alpha";
 import { prisma } from "@/lib/prisma";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@/lib/time";
 
 export async function GET(request: Request) {
-  const auth = await requireAdmin();
+  const auth = await requireAdminOrEksekutif();
   if (auth.errorResponse) return auth.errorResponse;
 
   await ensureAutoAlphaSynced();

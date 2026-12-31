@@ -3,7 +3,7 @@ import { AttendanceStatus, Prisma } from "@prisma/client";
 import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireAdminOrEksekutif } from "@/lib/admin-guard";
 import { prisma } from "@/lib/prisma";
 import {
   calculateWorkMinutes,
@@ -84,7 +84,7 @@ function getShiftLabel(
 }
 
 export async function GET(request: Request) {
-  const auth = await requireAdmin();
+  const auth = await requireAdminOrEksekutif();
   if (auth.errorResponse) return auth.errorResponse;
 
   const { searchParams } = new URL(request.url);

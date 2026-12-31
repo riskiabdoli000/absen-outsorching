@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Gender, Prisma } from "@prisma/client";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireAdminOrEksekutif } from "@/lib/admin-guard";
 import {
   SESSION_COOKIE_NAME,
   shouldUseSecureCookie,
@@ -9,7 +9,7 @@ import {
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const auth = await requireAdmin();
+  const auth = await requireAdminOrEksekutif();
   if (auth.errorResponse) return auth.errorResponse;
 
   const user = await prisma.user.findUnique({
@@ -31,7 +31,7 @@ export async function GET() {
 
   if (!user) {
     return NextResponse.json(
-      { error: "Akun admin tidak ditemukan." },
+      { error: "Akun tidak ditemukan." },
       { status: 404 }
     );
   }
@@ -40,7 +40,7 @@ export async function GET() {
 }
 
 export async function PATCH(request: NextRequest) {
-  const auth = await requireAdmin();
+  const auth = await requireAdminOrEksekutif();
   if (auth.errorResponse) return auth.errorResponse;
 
   try {
@@ -100,7 +100,7 @@ export async function PATCH(request: NextRequest) {
 
     const response = NextResponse.json({
       user: updated,
-      message: "Data diri admin berhasil diperbarui.",
+      message: "Data diri berhasil diperbarui.",
     });
 
     response.cookies.set(SESSION_COOKIE_NAME, token, {

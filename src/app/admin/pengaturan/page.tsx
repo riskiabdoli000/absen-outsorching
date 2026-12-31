@@ -183,6 +183,8 @@ export default function AdminPengaturanPage() {
     );
   }
 
+  const isEksekutif = profile?.role === "EKSEKUTIF";
+
   return (
     <div className="space-y-6 pb-6">
       {/* Hero Summary Banner (Solid Cyan-Teal) */}
@@ -191,26 +193,33 @@ export default function AdminPengaturanPage() {
           <div className="space-y-2.5 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#00687a] border border-white/20 px-3 py-1 rounded-full text-cyan-50">
               <Settings className="w-3.5 h-3.5" />
-              Akun &amp; Keamanan Administrator
+              {isEksekutif
+                ? "Akun & Keamanan Eksekutif"
+                : "Akun & Keamanan Administrator"}
             </div>
             <h1 className="text-2xl lg:text-3xl font-extrabold tracking-tight leading-tight">
-              Pengaturan Akun Admin
+              {isEksekutif
+                ? "Pengaturan Akun Eksekutif"
+                : "Pengaturan Akun Admin"}
             </h1>
             <p className="text-xs sm:text-sm text-cyan-50/90 leading-relaxed">
-              Perbarui informasi data diri administrator, kontak resmi, serta
-              ganti kata sandi secara berkala untuk menjaga keamanan panel
-              monitoring.
+              {isEksekutif
+                ? "Perbarui informasi data diri eksekutif, kontak resmi, serta ganti kata sandi secara berkala untuk menjaga keamanan akun Anda."
+                : "Perbarui informasi data diri administrator, kontak resmi, serta ganti kata sandi secara berkala untuk menjaga keamanan panel monitoring."}
             </p>
           </div>
 
           {/* Account Summary Tile */}
           <div className="shrink-0 bg-[#00687a] border border-white/20 rounded-3xl p-4 sm:p-5 min-w-[260px] flex items-center gap-3.5">
             <div className="w-12 h-12 rounded-2xl bg-white text-[#007c92] flex items-center justify-center font-extrabold text-lg shrink-0">
-              {(profile?.name || "A").slice(0, 1).toUpperCase()}
+              {(profile?.name || (isEksekutif ? "E" : "A"))
+                .slice(0, 1)
+                .toUpperCase()}
             </div>
             <div className="min-w-0">
               <p className="text-sm font-extrabold text-white truncate">
-                {profile?.name || "Administrator"}
+                {profile?.name ||
+                  (isEksekutif ? "Eksekutif" : "Administrator")}
               </p>
               <p className="text-[11px] font-mono text-cyan-100 truncate">
                 ID: {profile?.nik || "-"}
@@ -238,11 +247,14 @@ export default function AdminPengaturanPage() {
               </div>
               <div>
                 <h2 className="text-base font-extrabold text-[#0f2a33]">
-                  Data Diri Administrator
+                  {isEksekutif
+                    ? "Data Diri Eksekutif"
+                    : "Data Diri Administrator"}
                 </h2>
                 <p className="text-xs text-[#567079]">
-                  Informasi akun yang digunakan untuk masuk dan mengelola panel
-                  admin
+                  {isEksekutif
+                    ? "Informasi akun yang digunakan untuk masuk dan memantau panel eksekutif"
+                    : "Informasi akun yang digunakan untuk masuk dan mengelola panel admin"}
                 </p>
               </div>
             </div>

@@ -88,7 +88,7 @@ export default function AuthFlowScreen({
         );
       }
 
-      if (data.user.role === "ADMIN") {
+      if (data.user.role === "ADMIN" || data.user.role === "EKSEKUTIF") {
         router.push("/admin");
       } else {
         router.push("/m");

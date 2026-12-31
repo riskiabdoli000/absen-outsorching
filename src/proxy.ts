@@ -1,6 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 
+const EKSEKUTIF_ALLOWED_PREFIXES = [
+  "/admin/absensi",
+  "/admin/logbook",
+  "/admin/izin",
+  "/admin/pengaturan",
+];
+
+function isAllowedForEksekutif(pathname: string): boolean {
+  if (pathname === "/admin") return true;
+  return EKSEKUTIF_ALLOWED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -13,7 +27,10 @@ export async function proxy(request: NextRequest) {
 
   if (isLoginRoute) {
     if (session) {
-      const target = session.role === "ADMIN" ? "/admin" : "/m";
+      const target =
+        session.role === "ADMIN" || session.role === "EKSEKUTIF"
+          ? "/admin"
+          : "/m";
       return NextResponse.redirect(new URL(target, request.url));
     }
     return NextResponse.next();
@@ -32,6 +49,12 @@ export async function proxy(request: NextRequest) {
   if (isAdminRoute) {
     if (!session) {
       return NextResponse.redirect(new URL("/login", request.url));
+    }
+    if (session.role === "EKSEKUTIF") {
+      if (!isAllowedForEksekutif(pathname)) {
+        return NextResponse.redirect(new URL("/admin", request.url));
+      }
+      return NextResponse.next();
     }
     if (session.role !== "ADMIN") {
       return NextResponse.redirect(new URL("/m", request.url));

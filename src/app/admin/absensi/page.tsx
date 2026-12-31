@@ -128,6 +128,10 @@ export default function AdminAbsensiPage() {
   const [employees, setEmployees] = useState<
     Array<{ id: number; name: string; nik: string }>
   >([]);
+  const [viewerRole, setViewerRole] = useState<"ADMIN" | "EKSEKUTIF" | null>(
+    null
+  );
+  const isEksekutif = viewerRole === "EKSEKUTIF";
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<
@@ -205,7 +209,7 @@ export default function AdminAbsensiPage() {
           setSummary(json.summary);
         }
 
-        if (statusFilter === "ALPHA") {
+        if (statusFilter === "ALPHA" && viewerRole === "ADMIN") {
           const previewQs = new URLSearchParams({
             startDate,
             endDate,
@@ -233,16 +237,28 @@ export default function AdminAbsensiPage() {
         setRefreshing(false);
       }
     },
-    [startDate, endDate, positionId, statusFilter, search, page]
+    [startDate, endDate, positionId, statusFilter, search, page, viewerRole]
   );
 
   useEffect(() => {
     Promise.all([
-      fetch("/api/admin/positions").then((r) => r.json()),
-      fetch("/api/admin/users?status=active").then((r) => r.json()),
-    ]).then(([posJson, userJson]) => {
-      if (posJson.positions) setPositions(posJson.positions);
-      if (userJson.users) setEmployees(userJson.users);
+      fetch("/api/admin/profile", { cache: "no-store" }).then((r) =>
+        r.ok ? r.json() : null
+      ),
+      fetch("/api/admin/positions").then((r) => (r.ok ? r.json() : null)),
+    ]).then(([profileJson, posJson]) => {
+      const role =
+        profileJson?.user?.role === "EKSEKUTIF" ? "EKSEKUTIF" : "ADMIN";
+      setViewerRole(role);
+      if (posJson?.positions) setPositions(posJson.positions);
+      if (role === "ADMIN") {
+        fetch("/api/admin/users?status=active")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((userJson) => {
+            if (userJson?.users) setEmployees(userJson.users);
+          })
+          .catch(() => {});
+      }
     });
   }, []);
 
@@ -426,19 +442,22 @@ export default function AdminAbsensiPage() {
               Monitoring Absensi
             </h1>
             <p className="text-xs sm:text-sm text-cyan-50/90 leading-relaxed">
-              Pantau kehadiran, foto bukti check-in/check-out langsung di tabel,
-              koordinat lokasi GPS, serta lakukan koreksi manual jika diperlukan.
+              {isEksekutif
+                ? "Pantau kehadiran, foto bukti check-in/check-out langsung di tabel, koordinat lokasi GPS, serta unduh rekap Excel/PDF."
+                : "Pantau kehadiran, foto bukti check-in/check-out langsung di tabel, koordinat lokasi GPS, serta lakukan koreksi manual jika diperlukan."}
             </p>
 
             <div className="pt-1 flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setShowManual(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-[#e6f7fa] active:scale-[0.98] text-[#006b7f] text-xs font-extrabold shadow-xs transition"
-              >
-                <Plus className="w-4 h-4" />
-                Input Manual
-              </button>
+              {!isEksekutif && viewerRole !== null && (
+                <button
+                  type="button"
+                  onClick={() => setShowManual(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-[#e6f7fa] active:scale-[0.98] text-[#006b7f] text-xs font-extrabold shadow-xs transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  Input Manual
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleExport("excel")}
@@ -633,6 +652,8 @@ export default function AdminAbsensiPage() {
         </div>
 
         {statusFilter === "ALPHA" &&
+          !isEksekutif &&
+          viewerRole === "ADMIN" &&
           !loading &&
           alphaPreview &&
           alphaPreview.candidates.length > 0 && (
@@ -991,7 +1012,9 @@ export default function AdminAbsensiPage() {
                             <Eye className="w-3.5 h-3.5" />
                             Detail GPS
                           </button>
-                          {r.checkInTime &&
+                          {!isEksekutif &&
+                            viewerRole === "ADMIN" &&
+                            r.checkInTime &&
                             !r.checkOutTime &&
                             (r.status === "HADIR" ||
                               r.status === "TERLAMBAT") &&
@@ -1338,42 +1361,44 @@ export default function AdminAbsensiPage() {
               </div>
             )}
 
-            <div className="pt-2 border-t border-[#e4f2f6] flex flex-wrap items-center justify-between gap-2">
-              {selected.checkInTime &&
-              !selected.checkOutTime &&
-              (selected.status === "HADIR" ||
-                selected.status === "TERLAMBAT") &&
-              selected.dinasStage !== "ACTIVE" ? (
+            {!isEksekutif && viewerRole === "ADMIN" && (
+              <div className="pt-2 border-t border-[#e4f2f6] flex flex-wrap items-center justify-between gap-2">
+                {selected.checkInTime &&
+                !selected.checkOutTime &&
+                (selected.status === "HADIR" ||
+                  selected.status === "TERLAMBAT") &&
+                selected.dinasStage !== "ACTIVE" ? (
+                  <button
+                    type="button"
+                    disabled={togglingOutsideId === selected.id}
+                    onClick={() => handleToggleOutsideCheckOut(selected)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-bold transition disabled:opacity-50 ${
+                      selected.allowOutsideCheckOut
+                        ? "bg-emerald-50 hover:bg-rose-50 text-emerald-700 hover:text-rose-700 border-emerald-200 hover:border-rose-200"
+                        : "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200"
+                    }`}
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    {togglingOutsideId === selected.id
+                      ? "Menyimpan..."
+                      : selected.allowOutsideCheckOut
+                        ? "Cabut Izin Pulang Luar Area"
+                        : "Izinkan Pulang Luar Area (Dinas)"}
+                  </button>
+                ) : (
+                  <span />
+                )}
                 <button
                   type="button"
-                  disabled={togglingOutsideId === selected.id}
-                  onClick={() => handleToggleOutsideCheckOut(selected)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-bold transition disabled:opacity-50 ${
-                    selected.allowOutsideCheckOut
-                      ? "bg-emerald-50 hover:bg-rose-50 text-emerald-700 hover:text-rose-700 border-emerald-200 hover:border-rose-200"
-                      : "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200"
-                  }`}
+                  disabled={deletingAtt}
+                  onClick={() => handleDeleteAttendance(selected.id)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition disabled:opacity-50"
                 >
-                  <MapPin className="w-3.5 h-3.5" />
-                  {togglingOutsideId === selected.id
-                    ? "Menyimpan..."
-                    : selected.allowOutsideCheckOut
-                      ? "Cabut Izin Pulang Luar Area"
-                      : "Izinkan Pulang Luar Area (Dinas)"}
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {deletingAtt ? "Menghapus..." : "Hapus Catatan Absensi"}
                 </button>
-              ) : (
-                <span />
-              )}
-              <button
-                type="button"
-                disabled={deletingAtt}
-                onClick={() => handleDeleteAttendance(selected.id)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition disabled:opacity-50"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                {deletingAtt ? "Menghapus..." : "Hapus Catatan Absensi"}
-              </button>
-            </div>
+              </div>
+            )}
           </div>
         </div>
       )}

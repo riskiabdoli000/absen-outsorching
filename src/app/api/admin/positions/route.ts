@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireAdmin, requireAdminOrEksekutif } from "@/lib/admin-guard";
 import { prisma } from "@/lib/prisma";
 import { serializeWfhDays } from "@/lib/wfh";
 
 export async function GET() {
-  const auth = await requireAdmin();
+  const auth = await requireAdminOrEksekutif();
   if (auth.errorResponse) return auth.errorResponse;
 
   const positions = await prisma.position.findMany({

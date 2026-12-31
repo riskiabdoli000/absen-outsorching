@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Clock,
+  Database,
   FileCheck2,
   Image as ImageIcon,
   KeyRound,
@@ -23,22 +24,36 @@ import {
   PanelLeftOpen,
   Settings,
   ShieldCheck,
+  UserCheck,
   Users,
   X,
 } from "lucide-react";
 import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
-const menuItems = [
+const masterMenuItems = [
+  { href: "/admin/karyawan", label: "Data Karyawan", icon: Users },
+  { href: "/admin/eksekutif", label: "Akun Eksekutif", icon: UserCheck },
+  { href: "/admin/lokasi", label: "Lokasi & Radius", icon: MapPin },
+  { href: "/admin/shift", label: "Jabatan & Shift", icon: CalendarClock },
+  { href: "/admin/tampilan", label: "Gambar Login", icon: ImageIcon },
+];
+
+const topMenuItemsBeforeMaster = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/absensi", label: "Monitoring Absensi", icon: ClipboardCheck },
   { href: "/admin/logbook", label: "Logbook Harian", icon: ClipboardList },
-  { href: "/admin/karyawan", label: "Data Karyawan", icon: Users },
-  { href: "/admin/lokasi", label: "Lokasi & Radius", icon: MapPin },
-  { href: "/admin/shift", label: "Jabatan & Shift", icon: CalendarClock },
+];
+
+const topMenuItemsAfterMaster = [
   { href: "/admin/izin", label: "Approval Izin", icon: FileCheck2 },
   { href: "/admin/laporan", label: "Laporan Bulanan", icon: BarChart3 },
   { href: "/admin/pengaturan", label: "Pengaturan", icon: Settings },
-  { href: "/admin/tampilan", label: "Gambar Login", icon: ImageIcon },
+];
+
+const allMenuItems = [
+  ...topMenuItemsBeforeMaster,
+  ...masterMenuItems,
+  ...topMenuItemsAfterMaster,
 ];
 
 interface AdminHeaderInfo {
@@ -68,6 +83,10 @@ export default function AdminLayout({
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const isMasterRouteActive = masterMenuItems.some((item) =>
+    pathname.startsWith(item.href)
+  );
+  const [masterOpen, setMasterOpen] = useState(isMasterRouteActive);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [wibClock, setWibClock] = useState("");
@@ -75,6 +94,16 @@ export default function AdminLayout({
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const [adminInfo, setAdminInfo] = useState<AdminHeaderInfo | null>(null);
   const adminMenuRef = useRef<HTMLDivElement>(null);
+  const isEksekutif = adminInfo?.role === "EKSEKUTIF";
+  const visibleAfterMasterMenuItems = isEksekutif
+    ? topMenuItemsAfterMaster.filter((item) => item.href !== "/admin/laporan")
+    : topMenuItemsAfterMaster;
+
+  useEffect(() => {
+    if (isMasterRouteActive) {
+      setMasterOpen(true);
+    }
+  }, [isMasterRouteActive]);
 
   useEffect(() => {
     fetch("/api/admin/profile", { cache: "no-store" })
@@ -145,11 +174,58 @@ export default function AdminLayout({
   }
 
   const activeItem =
-    menuItems.find((item) =>
+    allMenuItems.find((item) =>
       item.href === "/admin"
         ? pathname === "/admin"
         : pathname.startsWith(item.href)
-    ) ?? menuItems[0];
+    ) ?? allMenuItems[0];
+
+  const renderSidebarLink = (
+    item: { href: string; label: string; icon: typeof LayoutDashboard },
+    nested = false
+  ) => {
+    const Icon = item.icon;
+    const active =
+      item.href === "/admin"
+        ? pathname === "/admin"
+        : pathname.startsWith(item.href);
+
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        title={collapsed ? item.label : undefined}
+        onClick={() => setSidebarOpen(false)}
+        className={`group relative flex items-center gap-3 px-3 rounded-2xl font-semibold transition-all duration-200 ${
+          nested ? "py-2 text-[13px]" : "py-2.5 text-sm"
+        } ${collapsed ? "lg:justify-center lg:px-0" : ""} ${
+          active
+            ? "bg-[#008fa6] text-white shadow-sm"
+            : "text-[#b6d7de] hover:bg-white/[0.08] hover:text-white hover:translate-x-0.5"
+        }`}
+      >
+        <span
+          className={`${nested ? "w-7 h-7 rounded-lg" : "w-8 h-8 rounded-xl"} flex items-center justify-center shrink-0 transition-colors ${
+            active
+              ? "bg-white/20 text-white"
+              : "bg-white/[0.06] text-[#7dd3e1] group-hover:bg-white/[0.12] group-hover:text-white"
+          }`}
+        >
+          <Icon className={nested ? "w-3.5 h-3.5" : "w-4 h-4"} />
+        </span>
+
+        <span
+          className={`flex-1 truncate ${collapsed ? "lg:hidden" : "block"}`}
+        >
+          {item.label}
+        </span>
+
+        {active && !collapsed && (
+          <span className="w-1.5 h-1.5 rounded-full bg-white shadow-[0_0_8px_#fff]" />
+        )}
+      </Link>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-[#eef7fa] text-[#0f2a33] flex relative overflow-x-clip">
@@ -230,51 +306,69 @@ export default function AdminLayout({
             Navigasi Utama
           </p>
 
-          {menuItems.map((item) => {
-            const Icon = item.icon;
-            const active =
-              item.href === "/admin"
-                ? pathname === "/admin"
-                : pathname.startsWith(item.href);
+          {topMenuItemsBeforeMaster.map((item) => renderSidebarLink(item))}
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                title={collapsed ? item.label : undefined}
-                onClick={() => setSidebarOpen(false)}
-                className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-semibold transition-all duration-200 ${
+          {/* Dropdown Data Master (Khusus Admin) */}
+          {!isEksekutif && (
+            <div className="space-y-1">
+              <button
+                type="button"
+                title={collapsed ? "Data Master" : undefined}
+                aria-expanded={masterOpen}
+                onClick={() => {
+                  if (collapsed) {
+                    setCollapsed(false);
+                    setMasterOpen(true);
+                  } else {
+                    setMasterOpen((prev) => !prev);
+                  }
+                }}
+                className={`w-full group relative flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-semibold transition-all duration-200 ${
                   collapsed ? "lg:justify-center lg:px-0" : ""
                 } ${
-                  active
-                    ? "bg-[#008fa6] text-white shadow-sm"
-                    : "text-[#b6d7de] hover:bg-white/[0.08] hover:text-white hover:translate-x-0.5"
+                  isMasterRouteActive
+                    ? "bg-white/[0.11] text-white border border-white/10"
+                    : "text-[#b6d7de] hover:bg-white/[0.08] hover:text-white"
                 }`}
               >
                 <span
                   className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                    active
-                      ? "bg-white/20 text-white"
+                    isMasterRouteActive
+                      ? "bg-[#008fa6] text-white"
                       : "bg-white/[0.06] text-[#7dd3e1] group-hover:bg-white/[0.12] group-hover:text-white"
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Database className="w-4 h-4" />
                 </span>
 
                 <span
-                  className={`flex-1 truncate ${
+                  className={`flex-1 text-left truncate ${
                     collapsed ? "lg:hidden" : "block"
                   }`}
                 >
-                  {item.label}
+                  Data Master
                 </span>
 
-                {active && !collapsed && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-white shadow-[0_0_8px_#fff]" />
-                )}
-              </Link>
-            );
-          })}
+                <ChevronDown
+                  className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                    collapsed ? "lg:hidden" : "block"
+                  } ${masterOpen ? "rotate-180 text-[#7dd3e1]" : "text-[#7dd3e1]/70"}`}
+                />
+              </button>
+
+              {masterOpen && (
+                <div
+                  className={`ml-4 pl-2.5 border-l border-white/15 space-y-1 ${
+                    collapsed ? "lg:hidden" : "block"
+                  }`}
+                >
+                  {masterMenuItems.map((item) => renderSidebarLink(item, true))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {visibleAfterMasterMenuItems.map((item) => renderSidebarLink(item))}
         </nav>
 
         {/* Bottom Info & Logout */}
@@ -286,7 +380,7 @@ export default function AdminLayout({
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-bold text-white truncate">
-                  Mode Admin Aktif
+                  {isEksekutif ? "Mode Eksekutif (Pantau)" : "Mode Admin Aktif"}
                 </p>
                 <p className="text-[10px] text-[#8bc9d4] truncate">
                   BBPOM di Palembang
@@ -385,10 +479,11 @@ export default function AdminLayout({
                 </span>
                 <div className="hidden sm:block min-w-0">
                   <p className="text-xs font-extrabold text-[#0f2a33] leading-tight max-w-[150px] truncate">
-                    {adminInfo?.name || "Administrator"}
+                    {adminInfo?.name ||
+                      (isEksekutif ? "Eksekutif" : "Administrator")}
                   </p>
                   <p className="text-[11px] font-medium text-[#567079] leading-tight mt-0.5">
-                    Administrator
+                    {isEksekutif ? "Eksekutif" : "Administrator"}
                   </p>
                 </div>
                 <ChevronDown
@@ -411,7 +506,8 @@ export default function AdminLayout({
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-extrabold text-[#0f2a33] truncate">
-                          {adminInfo?.name || "Administrator"}
+                          {adminInfo?.name ||
+                            (isEksekutif ? "Eksekutif" : "Administrator")}
                         </p>
                         <p className="text-[11px] font-mono text-[#007c92] truncate">
                           ID: {adminInfo?.nik || "-"}
@@ -432,7 +528,10 @@ export default function AdminLayout({
                       <p className="flex items-center gap-2 truncate">
                         <Building2 className="w-3.5 h-3.5 text-[#008fa6] shrink-0" />
                         <span className="truncate">
-                          {adminInfo?.companyName || "PT Dapensi Trio Usaha"}
+                          {adminInfo?.companyName ||
+                            (isEksekutif
+                              ? "BBPOM di Palembang"
+                              : "PT Dapensi Trio Usaha")}
                         </span>
                       </p>
                     </div>

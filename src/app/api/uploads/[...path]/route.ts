@@ -52,7 +52,11 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (session.role !== "ADMIN" && folder !== "avatars") {
+    if (
+      session.role !== "ADMIN" &&
+      session.role !== "EKSEKUTIF" &&
+      folder !== "avatars"
+    ) {
       const relSuffix = `/uploads/${folder}/${fileName}`;
       if (folder === "attendances") {
         const ownAttendance = await prisma.attendance.findFirst({

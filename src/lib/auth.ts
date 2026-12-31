@@ -7,7 +7,7 @@ export interface SessionPayload {
   userId: number;
   nik: string;
   name: string;
-  role: "ADMIN" | "OUTSOURCING";
+  role: "ADMIN" | "OUTSOURCING" | "EKSEKUTIF";
 }
 
 const DEV_FALLBACK_SECRET = "absensi-bbpom-palembang-dev-only-secret-key";
@@ -71,7 +71,9 @@ export async function verifySessionToken(
       typeof payload.userId === "number" &&
       typeof payload.nik === "string" &&
       typeof payload.name === "string" &&
-      (payload.role === "ADMIN" || payload.role === "OUTSOURCING")
+      (payload.role === "ADMIN" ||
+        payload.role === "OUTSOURCING" ||
+        payload.role === "EKSEKUTIF")
     ) {
       return {
         userId: payload.userId,

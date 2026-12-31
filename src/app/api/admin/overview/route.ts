@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireAdminOrEksekutif } from "@/lib/admin-guard";
 import { ensureAutoAlphaSynced } from "@/lib/auto-alpha";
 import { prisma } from "@/lib/prisma";
 import {
@@ -42,7 +42,7 @@ const MONTH_SHORT_ID = [
 ];
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAdmin();
+  const auth = await requireAdminOrEksekutif();
   if (auth.errorResponse) return auth.errorResponse;
 
   await ensureAutoAlphaSynced();
@@ -643,6 +643,7 @@ export async function GET(request: NextRequest) {
       : `Komposisi Status (${periodLabel})`;
 
   return NextResponse.json({
+    viewerRole: auth.session.role,
     todayDate: todayStr,
     positions: positions.map((p) => ({ id: p.id, name: p.name })),
     stats: {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AttendanceStatus } from "@prisma/client";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireAdminOrEksekutif } from "@/lib/admin-guard";
 import { getResolvedHolidayMapForDates } from "@/lib/holiday-sync";
 import { prisma } from "@/lib/prisma";
 import { parseWfhDays } from "@/lib/wfh";
@@ -9,7 +9,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin();
+  const auth = await requireAdminOrEksekutif();
   if (auth.errorResponse) return auth.errorResponse;
 
   const { id } = await context.params;

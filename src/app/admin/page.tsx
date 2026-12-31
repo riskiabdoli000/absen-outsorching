@@ -56,6 +56,7 @@ interface ChartBarItem {
 }
 
 interface OverviewData {
+  viewerRole?: string;
   todayDate: string;
   positions?: Array<{ id: number; name: string }>;
   stats: {
@@ -479,6 +480,8 @@ export default function AdminDashboardPage() {
     );
   });
 
+  const isEksekutif = data.viewerRole === "EKSEKUTIF";
+
   const kpiCards = [
     {
       label: "Total Karyawan",
@@ -486,7 +489,7 @@ export default function AdminDashboardPage() {
       value: stats.totalEmployees,
       icon: Users,
       iconStyle: "bg-[#e6f7fa] text-[#007c92] border-[#bfeaf2]",
-      href: "/admin/karyawan",
+      href: isEksekutif ? "/admin/absensi" : "/admin/karyawan",
     },
     {
       label: "Hadir Tepat Waktu",
@@ -525,7 +528,7 @@ export default function AdminDashboardPage() {
     },
     {
       label: "Approval Pending",
-      sub: "Perlu tinjauan admin",
+      sub: isEksekutif ? "Perlu tinjauan" : "Perlu tinjauan admin",
       value: stats.pendingLeaves,
       icon: AlertCircle,
       iconStyle: "bg-indigo-50 text-indigo-700 border-indigo-200",
