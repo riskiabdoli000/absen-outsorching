@@ -50,6 +50,11 @@ export async function GET(request: Request) {
       include: {
         site: { select: { id: true, name: true } },
         shift: { select: { id: true, name: true, startTime: true, endTime: true } },
+        logbook: {
+          include: {
+            photos: { orderBy: { sortOrder: "asc" } },
+          },
+        },
       },
       orderBy: { date: "desc" },
     }),

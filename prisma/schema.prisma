@@ -134,6 +134,7 @@ model User {
   reviewedLeaves           LeaveRequest[]        @relation("AdminReviewedLeaves")
   pushSubscriptions        PushSubscription[]
   pushNotificationLogs     PushNotificationLog[]
+  logbooks                 AttendanceLogbook[]
   createdAt                DateTime       @default(now())
   updatedAt                DateTime       @updatedAt
 
@@ -190,6 +191,7 @@ model Attendance {
   dinasCheckInDistance Int?
   dinasCheckInPhoto    String?          @db.VarChar(255)
   dinasCheckInNotes    String?          @db.Text
+  logbook              AttendanceLogbook?
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
 
@@ -283,4 +285,33 @@ model PublicHoliday {
   @@index([year])
   @@index([isActive])
   @@map("public_holidays")
+}
+
+model AttendanceLogbook {
+  id           Int                      @id @default(autoincrement())
+  attendanceId Int                      @unique
+  attendance   Attendance               @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  userId       Int
+  user         User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workActivity String                   @db.Text
+  photos       AttendanceLogbookPhoto[]
+  submittedAt  DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+
+  @@index([userId])
+  @@map("attendance_logbooks")
+}
+
+model AttendanceLogbookPhoto {
+  id                  Int               @id @default(autoincrement())
+  logbookId           Int
+  logbook             AttendanceLogbook @relation(fields: [logbookId], references: [id], onDelete: Cascade)
+  fileUrl             String            @db.VarChar(255)
+  originalSizeBytes   Int
+  compressedSizeBytes Int
+  sortOrder           Int               @default(0)
+  createdAt           DateTime          @default(now())
+
+  @@index([logbookId])
+  @@map("attendance_logbook_photos")
 }

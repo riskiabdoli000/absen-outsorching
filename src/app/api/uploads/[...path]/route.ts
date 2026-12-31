@@ -29,7 +29,8 @@ export async function GET(
     folder !== "attendances" &&
     folder !== "leaves" &&
     folder !== "avatars" &&
-    folder !== "branding"
+    folder !== "branding" &&
+    folder !== "logbooks"
   ) {
     return NextResponse.json({ error: "Folder tidak valid." }, { status: 404 });
   }
@@ -67,6 +68,17 @@ export async function GET(
           select: { id: true },
         });
         if (!ownAttendance) {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+      } else if (folder === "logbooks") {
+        const ownLogbookPhoto = await prisma.attendanceLogbookPhoto.findFirst({
+          where: {
+            fileUrl: { endsWith: relSuffix },
+            logbook: { userId: session.userId },
+          },
+          select: { id: true },
+        });
+        if (!ownLogbookPhoto) {
           return NextResponse.json({ error: "Forbidden" }, { status: 403 });
         }
       } else {

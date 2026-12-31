@@ -9,6 +9,7 @@ import {
   CalendarClock,
   ChevronDown,
   ClipboardCheck,
+  ClipboardList,
   Clock,
   FileCheck2,
   Image as ImageIcon,
@@ -30,6 +31,7 @@ import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 const menuItems = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/absensi", label: "Monitoring Absensi", icon: ClipboardCheck },
+  { href: "/admin/logbook", label: "Logbook Harian", icon: ClipboardList },
   { href: "/admin/karyawan", label: "Data Karyawan", icon: Users },
   { href: "/admin/lokasi", label: "Lokasi & Radius", icon: MapPin },
   { href: "/admin/shift", label: "Jabatan & Shift", icon: CalendarClock },

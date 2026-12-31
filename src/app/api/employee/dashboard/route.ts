@@ -94,7 +94,15 @@ export async function GET() {
         date: todayDate,
       },
     },
-    include: { site: true, shift: true },
+    include: {
+      site: true,
+      shift: true,
+      logbook: {
+        include: {
+          photos: { orderBy: { sortOrder: "asc" } },
+        },
+      },
+    },
   });
 
   const yesterdayAttendance = await prisma.attendance.findUnique({
@@ -104,7 +112,15 @@ export async function GET() {
         date: yesterdayDate,
       },
     },
-    include: { site: true, shift: true },
+    include: {
+      site: true,
+      shift: true,
+      logbook: {
+        include: {
+          photos: { orderBy: { sortOrder: "asc" } },
+        },
+      },
+    },
   });
 
   // Jika belum ada absen hari ini, cek apakah ada shift malam (overnight) dari kemarin yang belum di-check-out

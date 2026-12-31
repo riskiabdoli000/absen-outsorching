@@ -728,6 +728,21 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      const existingLogbook = await prisma.attendanceLogbook.findUnique({
+        where: { attendanceId: target.id },
+        select: { id: true },
+      });
+      if (!existingLogbook) {
+        return NextResponse.json(
+          {
+            error:
+              "Anda wajib mengisi Logbook pekerjaan hari ini terlebih dahulu sebelum melakukan absen pulang.",
+            requireLogbook: true,
+          },
+          { status: 400 }
+        );
+      }
+
       const isWfhActive =
         isWfhRequested && (wfhScheduledToday || target.isWfh);
       const isDinasLanjutanActive = target.dinasStage === "ACTIVE";

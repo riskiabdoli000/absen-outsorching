@@ -25,6 +25,9 @@ import {
 import { calculateDistanceMeters } from "@/lib/geo";
 import { formatTimeWib } from "@/lib/time";
 import { getClientDevicePayload } from "@/lib/device";
+import EmployeeLogbookCard, {
+  type LogbookRecord,
+} from "@/components/EmployeeLogbookCard";
 
 interface ShiftOption {
   id: number;
@@ -78,6 +81,7 @@ interface DashboardState {
     dinasCheckInTime?: string | null;
     dinasCheckInNotes?: string | null;
     shift?: ShiftOption | null;
+    logbook?: LogbookRecord | null;
   } | null;
 }
 
@@ -86,6 +90,7 @@ export default function MobileAbsenPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const sensorsStartedRef = useRef(false);
 
   const [info, setInfo] = useState<DashboardState | null>(null);
   const [loadingInfo, setLoadingInfo] = useState(true);
@@ -225,14 +230,21 @@ export default function MobileAbsenPage() {
           const alreadyDone = Boolean(att?.checkInTime && att?.checkOutTime);
           const onLeave =
             att && ["IZIN", "SAKIT", "CUTI", "LIBUR"].includes(att.status);
+          const needsLogbookFirst = pendingCheckOut && !att?.logbook;
           if (pendingCheckOut && att?.isWfh) {
             setWorkMode("WFH");
           }
-          if ((json.isHolidayToday && !pendingCheckOut) || alreadyDone || onLeave) {
+          if (
+            (json.isHolidayToday && !pendingCheckOut) ||
+            alreadyDone ||
+            onLeave ||
+            needsLogbookFirst
+          ) {
             skipSensors = true;
           }
         }
         if (!skipSensors) {
+          sensorsStartedRef.current = true;
           fetchLocation();
           startCamera();
         } else {
@@ -245,6 +257,24 @@ export default function MobileAbsenPage() {
       stopCamera();
     };
   }, [fetchLocation, startCamera, stopCamera]);
+
+  // Nyalakan GPS & kamera otomatis segera setelah logbook diisi sebelum Absen Pulang
+  useEffect(() => {
+    if (loadingInfo || sensorsStartedRef.current) return;
+    const att = info?.activeAttendance;
+    const pendingCheckOut = Boolean(att?.checkInTime && !att?.checkOutTime);
+    if (pendingCheckOut && !dinasFollowUpMode && Boolean(att?.logbook)) {
+      sensorsStartedRef.current = true;
+      fetchLocation();
+      startCamera();
+    }
+  }, [
+    loadingInfo,
+    info?.activeAttendance,
+    dinasFollowUpMode,
+    fetchLocation,
+    startCamera,
+  ]);
 
   function wrapCanvasLines(
     ctx: CanvasRenderingContext2D,
@@ -492,6 +522,9 @@ export default function MobileAbsenPage() {
   const trimmedNotesLength = notes.trim().length;
   const leaveNotesInvalid = isLeaveMode && trimmedNotesLength < 20;
   const notesMissing = dinasMode && trimmedNotesLength === 0;
+  const logbookMissing = Boolean(
+    isCheckOut && !dinasFollowUpMode && !activeAtt?.logbook
+  );
 
   function startDinasFollowUp() {
     setPhotoDataUrl(null);
@@ -619,23 +652,27 @@ export default function MobileAbsenPage() {
   return (
     <div className="p-4 space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <h1 className="text-lg font-extrabold text-[#0f2a33]">
             {dinasFollowUpMode
               ? "Absen Masuk Dinas"
-              : isCheckOut
-                ? isDinasLanjutanActive
-                  ? "Absen Pulang (Akhir Dinas)"
-                  : "Absen Pulang"
-                : "Absen Masuk"}
+              : logbookMissing
+                ? "Isi Logbook Harian"
+                : isCheckOut
+                  ? isDinasLanjutanActive
+                    ? "Absen Pulang (Akhir Dinas)"
+                    : "Absen Pulang"
+                  : "Absen Masuk"}
           </h1>
-          <p className="text-xs text-[#567079]">
+          <p className="text-xs text-[#567079] leading-snug mt-0.5">
             {dinasFollowUpMode
               ? "Bebas radius kantor • Jam masuk awal tetap terjaga"
-              : activeShiftDisplay
-                ? `${activeShiftDisplay.name} (${activeShiftDisplay.startTime} - ${activeShiftDisplay.endTime})`
-                : "Pastikan lokasi & selfie jelas"}
+              : logbookMissing
+                ? "Lengkapi logbook terlebih dahulu agar Absen Pulang muncul"
+                : activeShiftDisplay
+                  ? `${activeShiftDisplay.name} (${activeShiftDisplay.startTime} - ${activeShiftDisplay.endTime})`
+                  : "Pastikan lokasi & selfie jelas"}
           </p>
           {activeShiftDisplay?.isCustomSchedule &&
             activeShiftDisplay.ruleSummary &&
@@ -649,14 +686,14 @@ export default function MobileAbsenPage() {
           <button
             type="button"
             onClick={cancelDinasFollowUp}
-            className="text-[11px] font-bold bg-white text-[#567079] hover:text-[#0f2a33] border border-slate-200 px-3 py-1.5 rounded-full"
+            className="shrink-0 whitespace-nowrap text-[11px] font-bold bg-white text-[#567079] hover:text-[#0f2a33] border border-slate-200 px-3 py-1.5 rounded-full"
           >
             Batal
           </button>
         ) : (
           isCheckOut &&
           activeAtt?.checkInTime && (
-            <span className="text-[11px] font-semibold bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2] px-2.5 py-1 rounded-full">
+            <span className="shrink-0 whitespace-nowrap inline-flex items-center text-[11px] font-bold bg-[#e6f7fa] text-[#007c92] border border-[#bfeaf2] px-3 py-1 rounded-full font-mono mt-0.5">
               Masuk: {formatTimeWib(activeAtt.checkInTime)}
             </span>
           )
@@ -847,6 +884,29 @@ export default function MobileAbsenPage() {
             </div>
           )}
 
+          {/* Kartu Logbook Harian Wajib (Muncul setelah Check-In sebelum Check-Out) */}
+          {isCheckOut && !dinasFollowUpMode && activeAtt && (
+            <EmployeeLogbookCard
+              attendanceId={activeAtt.id}
+              initialLogbook={activeAtt.logbook ?? null}
+              onSaved={(saved) =>
+                setInfo((prev) =>
+                  prev && prev.activeAttendance
+                    ? {
+                        ...prev,
+                        activeAttendance: {
+                          ...prev.activeAttendance,
+                          logbook: saved,
+                        },
+                      }
+                    : prev
+                )
+              }
+            />
+          )}
+
+          {!logbookMissing && (
+            <>
           {/* Kartu Informasi Opsi Libur Rolling (Khusus Security) */}
           {isLiburMode && (
             <div className="glass-card rounded-3xl p-4 space-y-3">
@@ -1418,6 +1478,8 @@ export default function MobileAbsenPage() {
                         : "Kirim Absen Pulang"
                       : "Kirim Absen Masuk"}
           </button>
+            </>
+          )}
         </>
       )}
     </div>

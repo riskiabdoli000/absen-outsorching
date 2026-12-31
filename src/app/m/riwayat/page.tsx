@@ -37,6 +37,17 @@ interface AttendanceRecord {
   notes: string | null;
   site: { name: string };
   shift: { name: string; startTime: string; endTime: string } | null;
+  logbook?: {
+    id: number;
+    workActivity: string;
+    submittedAt: string;
+    photos: Array<{
+      id: number;
+      fileUrl: string;
+      originalSizeBytes: number;
+      compressedSizeBytes: number;
+    }>;
+  } | null;
 }
 
 const DAY_LABELS = ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"];
@@ -627,6 +638,45 @@ export default function MobileHistoryPage() {
             {selectedRecord.notes && (
               <div className="rounded-xl bg-amber-50 border border-amber-100 p-2.5 text-xs text-amber-900">
                 <strong>Catatan:</strong> {selectedRecord.notes}
+              </div>
+            )}
+
+            {selectedRecord.logbook && (
+              <div className="rounded-2xl bg-[#eef8fb] border border-[#bfeaf2] p-3 text-xs space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-[#006b7f]">
+                    Logbook Pekerjaan Hari Ini
+                  </strong>
+                  <span className="text-[10px] font-semibold text-[#567079]">
+                    {selectedRecord.logbook.photos.length} foto
+                  </span>
+                </div>
+                <p className="text-[#0f2a33] whitespace-pre-line leading-relaxed">
+                  {selectedRecord.logbook.workActivity}
+                </p>
+                {selectedRecord.logbook.photos.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    {selectedRecord.logbook.photos.map((lp, idx) => (
+                      <button
+                        key={`hist-lp-${lp.id}`}
+                        type="button"
+                        onClick={() =>
+                          setZoomPhoto({
+                            url: lp.fileUrl,
+                            title: `Foto Logbook #${idx + 1} (${selectedShortHeader})`,
+                          })
+                        }
+                        className="aspect-square rounded-xl overflow-hidden border border-[#bfeaf2] bg-white hover:opacity-90 transition"
+                      >
+                        <img
+                          src={lp.fileUrl}
+                          alt={`Logbook ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

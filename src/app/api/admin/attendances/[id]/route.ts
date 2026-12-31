@@ -3,6 +3,7 @@ import { AttendanceStatus, Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/admin-guard";
 import { prisma } from "@/lib/prisma";
 import { parseValidDateTime } from "@/lib/time";
+import { deleteUploadedFile } from "@/lib/upload";
 
 const VALID_ATTENDANCE_STATUSES = Object.values(AttendanceStatus) as string[];
 
@@ -128,7 +129,40 @@ export async function DELETE(
   }
 
   try {
+    const existing = await prisma.attendance.findUnique({
+      where: { id: attId },
+      select: {
+        checkInPhoto: true,
+        checkOutPhoto: true,
+        midCheckOutPhoto: true,
+        dinasCheckInPhoto: true,
+        logbook: {
+          select: {
+            photos: { select: { fileUrl: true } },
+          },
+        },
+      },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Data absensi tidak ditemukan." },
+        { status: 404 }
+      );
+    }
+
     await prisma.attendance.delete({ where: { id: attId } });
+
+    const photoUrls = [
+      existing.checkInPhoto,
+      existing.checkOutPhoto,
+      existing.midCheckOutPhoto,
+      existing.dinasCheckInPhoto,
+      ...(existing.logbook?.photos.map((p) => p.fileUrl) ?? []),
+    ];
+    for (const url of photoUrls) {
+      await deleteUploadedFile(url);
+    }
+
     return NextResponse.json({ success: true });
   } catch (error) {
     if (

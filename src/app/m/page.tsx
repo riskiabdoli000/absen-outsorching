@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Briefcase,
   CalendarOff,
+  ClipboardList,
   Clock,
   MapPin,
   PieChart,
@@ -63,6 +64,12 @@ interface DashboardData {
     midCheckOutTime?: string | null;
     dinasCheckInTime?: string | null;
     dinasCheckInNotes?: string | null;
+    logbook?: {
+      id: number;
+      workActivity: string;
+      submittedAt: string;
+      photos: Array<{ id: number; fileUrl: string }>;
+    } | null;
     shift?: {
       id: number;
       name: string;
@@ -309,6 +316,39 @@ export default function MobileHomePage() {
           />
         </div>
       </div>
+
+      {/* Pengingat Logbook Wajib Jika Sudah Check-In Namun Belum Mengisi Logbook */}
+      {hasCheckedIn &&
+        !hasCheckedOut &&
+        (activeAttendance?.status === "HADIR" ||
+          activeAttendance?.status === "TERLAMBAT") &&
+        !activeAttendance?.logbook && (
+          <Link
+            href="/m/absen"
+            className="block rounded-3xl bg-amber-50/90 border border-amber-200 p-4 shadow-xs hover:bg-amber-50 transition"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <span className="w-9 h-9 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                  <ClipboardList className="w-4 h-4" />
+                </span>
+                <div className="space-y-0.5">
+                  <p className="text-xs font-extrabold text-amber-950">
+                    Logbook Pekerjaan Hari Ini Belum Diisi
+                  </p>
+                  <p className="text-[11px] text-amber-800 leading-snug">
+                    Anda sudah absen masuk. Isi logbook kegiatan hari ini
+                    sebelum melakukan absen pulang.
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-600 text-white text-[10px] font-extrabold">
+                Isi
+                <ArrowRight className="w-3 h-3" />
+              </span>
+            </div>
+          </Link>
+        )}
 
       {/* Status Absensi Hari Ini */}
       <div className="glass-card rounded-3xl p-4">

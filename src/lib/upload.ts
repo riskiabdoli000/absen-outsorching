@@ -153,6 +153,52 @@ export async function saveAvatarFile(
   return `/api/uploads/avatars/${fileName}`;
 }
 
+export async function saveLogbookPhotoFile(
+  file: File,
+  prefix: string
+): Promise<{ fileUrl: string; sizeBytes: number }> {
+  if (file.size <= 0) {
+    throw new Error("File foto logbook kosong.");
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    throw new Error("Ukuran foto hasil kompresi terlalu besar (maks 5 MB).");
+  }
+
+  const allowedTypes: Record<string, string> = {
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+  };
+  const ext = allowedTypes[file.type];
+  if (!ext) {
+    throw new Error("Format foto logbook harus JPG, PNG, atau WebP.");
+  }
+
+  const arrayBuffer = await file.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+
+  if (ext === "jpg" && !isJpegBuffer(buffer)) {
+    throw new Error("File JPG foto logbook tidak valid.");
+  } else if (ext === "png" && !isPngBuffer(buffer)) {
+    throw new Error("File PNG foto logbook tidak valid.");
+  } else if (ext === "webp" && !isWebpBuffer(buffer)) {
+    throw new Error("File WebP foto logbook tidak valid.");
+  }
+
+  const targetDir = path.join(UPLOAD_ROOT, "logbooks");
+  await mkdir(targetDir, { recursive: true });
+
+  const fileName = `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
+  const fullPath = path.join(targetDir, fileName);
+  await writeFile(fullPath, buffer);
+
+  return {
+    fileUrl: `/api/uploads/logbooks/${fileName}`,
+    sizeBytes: buffer.byteLength,
+  };
+}
+
 export async function saveBase64Image(
   dataUrl: string,
   folder: "attendances" | "leaves",
@@ -230,7 +276,8 @@ export async function deleteUploadedFile(
     folder !== "attendances" &&
     folder !== "leaves" &&
     folder !== "avatars" &&
-    folder !== "branding"
+    folder !== "branding" &&
+    folder !== "logbooks"
   ) {
     return;
   }
