@@ -150,6 +150,10 @@ export default function AdminLogbookPage() {
     loadData(false);
   }, [loadData]);
 
+  const startIndex = totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const endIndex = Math.min(totalCount, page * PAGE_SIZE);
+  const pageNumbers = getPageNumbers(page, totalPages);
+
   return (
     <div className="space-y-6 pb-6">
       {/* Hero Summary Banner (Solid Cyan-Teal) */}
@@ -386,7 +390,7 @@ export default function AdminLogbookPage() {
                     </td>
 
                     <td className="px-4 py-3.5 max-w-[340px]">
-                      <p className="text-[#0f2a33] line-clamp-3 leading-relaxed">
+                      <p className="text-[#0f2a33] line-clamp-3 break-words [overflow-wrap:anywhere] leading-relaxed">
                         {r.workActivity}
                       </p>
                     </td>
@@ -444,20 +448,20 @@ export default function AdminLogbookPage() {
           </table>
         </div>
 
-        {/* Pagination */}
-        {!loading && totalPages > 1 && (
-          <div className="px-6 py-4 border-t border-[#e4f2f6] flex flex-wrap items-center justify-between gap-3 text-xs">
-            <p className="text-[#567079]">
+        {/* Pagination Bar */}
+        {!loading && totalCount > 0 && (
+          <div className="px-6 py-4 border-t border-[#e4f2f6] bg-[#f6fbfc] flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-[#567079]">
               Menampilkan{" "}
-              <strong className="text-[#0f2a33]">
-                {(page - 1) * PAGE_SIZE + 1}
-              </strong>
-              {" - "}
-              <strong className="text-[#0f2a33]">
-                {Math.min(page * PAGE_SIZE, totalCount)}
-              </strong>{" "}
-              dari <strong className="text-[#0f2a33]">{totalCount}</strong>{" "}
-              logbook
+              <span className="font-extrabold text-[#0f2a33]">
+                {startIndex}&ndash;{endIndex}
+              </span>{" "}
+              dari{" "}
+              <span className="font-extrabold text-[#0f2a33]">
+                {totalCount}
+              </span>{" "}
+              data &bull; Halaman {page} dari {totalPages} (maks. {PAGE_SIZE}{" "}
+              per halaman)
             </p>
 
             <div className="flex items-center gap-1.5">
@@ -465,42 +469,46 @@ export default function AdminLogbookPage() {
                 type="button"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="p-2 rounded-xl border border-[#bfeaf2] bg-white hover:bg-[#e6f7fa] text-[#006b7f] disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] text-xs font-bold transition disabled:opacity-45 disabled:pointer-events-none"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-3.5 h-3.5" />
+                Sebelumnya
               </button>
 
-              {getPageNumbers(page, totalPages).map((item, idx) =>
-                item === "..." ? (
-                  <span
-                    key={`dots-${idx}`}
-                    className="px-2 text-[#567079] font-bold"
-                  >
-                    ...
-                  </span>
-                ) : (
-                  <button
-                    key={`pg-${item}`}
-                    type="button"
-                    onClick={() => setPage(item)}
-                    className={`min-w-[32px] h-8 px-2.5 rounded-xl text-xs font-extrabold border transition ${
-                      item === page
-                        ? "bg-[#007c92] text-white border-[#007c92]"
-                        : "bg-white text-[#0f2a33] border-[#bfeaf2] hover:bg-[#e6f7fa]"
-                    }`}
-                  >
-                    {item}
-                  </button>
-                )
-              )}
+              <div className="hidden sm:flex items-center gap-1">
+                {pageNumbers.map((item, idx) =>
+                  item === "..." ? (
+                    <span
+                      key={`dots-${idx}`}
+                      className="px-2 text-xs font-bold text-[#567079]"
+                    >
+                      &hellip;
+                    </span>
+                  ) : (
+                    <button
+                      key={`pg-${item}`}
+                      type="button"
+                      onClick={() => setPage(item)}
+                      className={`min-w-[32px] h-8 px-2 rounded-full text-xs font-extrabold transition ${
+                        item === page
+                          ? "bg-[#007c92] text-white shadow-xs"
+                          : "bg-white hover:bg-[#e6f7fa] text-[#0f2a33] border border-[#bfeaf2]"
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  )
+                )}
+              </div>
 
               <button
                 type="button"
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="p-2 rounded-xl border border-[#bfeaf2] bg-white hover:bg-[#e6f7fa] text-[#006b7f] disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] text-xs font-bold transition disabled:opacity-45 disabled:pointer-events-none"
               >
-                <ChevronRight className="w-4 h-4" />
+                Berikutnya
+                <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
@@ -538,11 +546,11 @@ export default function AdminLogbookPage() {
               </button>
             </div>
 
-            <div className="rounded-2xl bg-[#f4fafc] border border-[#dceff4] p-4 space-y-1.5">
+            <div className="rounded-2xl bg-[#f4fafc] border border-[#dceff4] p-4 space-y-1.5 min-w-0 overflow-hidden">
               <p className="text-[11px] font-extrabold text-[#006b7f] uppercase tracking-wider">
                 Pekerjaan Hari Ini
               </p>
-              <p className="text-xs text-[#0f2a33] whitespace-pre-line leading-relaxed">
+              <p className="text-xs text-[#0f2a33] whitespace-pre-line break-words [overflow-wrap:anywhere] leading-relaxed">
                 {selected.workActivity}
               </p>
             </div>

@@ -4,6 +4,7 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 const EKSEKUTIF_ALLOWED_PREFIXES = [
   "/admin/absensi",
   "/admin/logbook",
+  "/admin/karyawan",
   "/admin/izin",
   "/admin/aktivitas",
   "/admin/pengaturan",

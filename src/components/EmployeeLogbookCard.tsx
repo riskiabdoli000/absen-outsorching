@@ -196,7 +196,7 @@ export default function EmployeeLogbookCard({
 
   return (
     <div
-      className={`glass-card rounded-3xl p-4 space-y-3 border ${
+      className={`glass-card rounded-3xl p-4 space-y-3 border min-w-0 overflow-hidden ${
         isSaved
           ? "border-emerald-200/90 bg-emerald-50/40"
           : "border-amber-300/90 bg-amber-50/45"
@@ -267,8 +267,8 @@ export default function EmployeeLogbookCard({
 
       {/* Mode Ringkas Saat Sudah Terisi & Tidak Sedang Edit */}
       {isSaved && !isEditing && initialLogbook ? (
-        <div className="rounded-2xl bg-white/80 border border-emerald-200/70 p-3 space-y-2.5 text-xs">
-          <p className="text-[#0f2a33] whitespace-pre-line leading-relaxed">
+        <div className="rounded-2xl bg-white/80 border border-emerald-200/70 p-3 space-y-2.5 text-xs min-w-0 overflow-hidden">
+          <p className="text-[#0f2a33] whitespace-pre-line break-words [overflow-wrap:anywhere] leading-relaxed">
             {initialLogbook.workActivity}
           </p>
 

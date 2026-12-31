@@ -489,7 +489,7 @@ export default function AdminDashboardPage() {
       value: stats.totalEmployees,
       icon: Users,
       iconStyle: "bg-[#e6f7fa] text-[#007c92] border-[#bfeaf2]",
-      href: isEksekutif ? "/admin/absensi" : "/admin/karyawan",
+      href: "/admin/karyawan",
     },
     {
       label: "Hadir Tepat Waktu",

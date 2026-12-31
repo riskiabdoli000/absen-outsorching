@@ -28,10 +28,12 @@ Untuk kebutuhan pemantauan oleh unsur pimpinan/pengawas tanpa membuka akses peng
 | **Monitoring Absensi** (`/admin/absensi`) | Penuh | Lihat tabel, detail GPS/foto, filter, & **Unduh Excel/PDF** |
 | — Aksi Tulis Absensi (`Input Manual`, `Rekap ALPHA`, `Izinkan Pulang Luar`, `Hapus`) | Diizinkan | **Disembunyikan & Diblokir di API** |
 | **Logbook Harian** (`/admin/logbook`) | Penuh | Lihat tabel, detail pekerjaan, & foto lampiran |
+| **Data Karyawan** (`/admin/karyawan`) | Penuh | **Hanya Lihat** (Daftar, filter, & status perangkat; tanpa tambah/edit/hapus) |
 | **Approval Izin** (`/admin/izin`) | Penuh | Lihat daftar & **Setujui / Tolak pengajuan izin** |
+| **Log Aktivitas** (`/admin/aktivitas`) | Penuh | Lihat riwayat login, logout, & approval izin Admin/Eksekutif |
 | **Pengaturan Akun** (`/admin/pengaturan`) | Akun sendiri | Akun sendiri (Edit profil & ganti kata sandi) |
 | **Laporan Bulanan** (`/admin/laporan`) | Penuh | **Tidak Ada di Sidebar & Diredirect** |
-| **Data Master** (`/admin/karyawan`, `/admin/lokasi`, `/admin/shift`, `/admin/tampilan`, `/admin/eksekutif`) | Penuh | **Tidak Ada di Sidebar & Diredirect** |
+| **Data Master Lainnya** (`/admin/lokasi`, `/admin/shift`, `/admin/tampilan`, `/admin/eksekutif`) | Penuh | **Tidak Ada di Sidebar & Diredirect** |
 
 ---
 
@@ -44,7 +46,9 @@ Untuk kebutuhan pemantauan oleh unsur pimpinan/pengawas tanpa membuka akses peng
   - `/admin`
   - `/admin/absensi`
   - `/admin/logbook`
+  - `/admin/karyawan` (hanya lihat)
   - `/admin/izin`
+  - `/admin/aktivitas`
   - `/admin/pengaturan`
 - Apabila `EKSEKUTIF` mencoba mengakses route `/admin/*` lainnya atau `/m/*`, sistem langsung mengalihkan ke `/admin`.
 

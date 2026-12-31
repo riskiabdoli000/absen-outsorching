@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireAdmin, requireAdminOrEksekutif } from "@/lib/admin-guard";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const auth = await requireAdmin();
+  const auth = await requireAdminOrEksekutif();
   if (auth.errorResponse) return auth.errorResponse;
 
   const rawSites = await prisma.site.findMany({

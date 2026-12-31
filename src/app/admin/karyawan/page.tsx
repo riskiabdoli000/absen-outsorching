@@ -49,6 +49,10 @@ export default function AdminKaryawanPage() {
   const [positions, setPositions] = useState<SelectOption[]>([]);
   const [sites, setSites] = useState<SelectOption[]>([]);
   const [shifts, setShifts] = useState<SelectOption[]>([]);
+  const [viewerRole, setViewerRole] = useState<"ADMIN" | "EKSEKUTIF" | null>(
+    null
+  );
+  const isEksekutif = viewerRole === "EKSEKUTIF";
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -119,13 +123,25 @@ export default function AdminKaryawanPage() {
 
   useEffect(() => {
     Promise.all([
-      fetch("/api/admin/positions").then((r) => r.json()),
-      fetch("/api/admin/sites").then((r) => r.json()),
-      fetch("/api/admin/shifts").then((r) => r.json()),
-    ]).then(([p, st, sh]) => {
-      if (p.positions) setPositions(p.positions);
-      if (st.sites) setSites(st.sites);
-      if (sh.shifts) setShifts(sh.shifts);
+      fetch("/api/admin/profile", { cache: "no-store" }).then((r) =>
+        r.ok ? r.json() : null
+      ),
+      fetch("/api/admin/positions").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/admin/sites").then((r) => (r.ok ? r.json() : null)),
+    ]).then(([prof, p, st]) => {
+      const role =
+        prof?.user?.role === "EKSEKUTIF" ? "EKSEKUTIF" : "ADMIN";
+      setViewerRole(role);
+      if (p?.positions) setPositions(p.positions);
+      if (st?.sites) setSites(st.sites);
+      if (role === "ADMIN") {
+        fetch("/api/admin/shifts")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((sh) => {
+            if (sh?.shifts) setShifts(sh.shifts);
+          })
+          .catch(() => {});
+      }
     });
   }, []);
 
@@ -336,25 +352,30 @@ export default function AdminKaryawanPage() {
           <div className="space-y-2.5 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#00687a] border border-white/20 px-3 py-1 rounded-full text-cyan-50">
               <Users className="w-3.5 h-3.5" />
-              Manajemen Tenaga Alih Daya
+              {isEksekutif
+                ? "Daftar Tenaga Alih Daya (Hanya Lihat)"
+                : "Manajemen Tenaga Alih Daya"}
             </div>
             <h1 className="text-2xl lg:text-3xl font-extrabold tracking-tight leading-tight">
               Data Karyawan Outsourcing
             </h1>
             <p className="text-xs sm:text-sm text-cyan-50/90 leading-relaxed">
-              Kelola akun karyawan, jabatan tugas, lokasi penempatan, pengaturan
-              shift kerja, serta reset kata sandi dengan mudah.
+              {isEksekutif
+                ? "Pantau daftar karyawan outsourcing, jabatan tugas, lokasi penempatan, shift kerja, serta status perangkat dan aplikasi PWA."
+                : "Kelola akun karyawan, jabatan tugas, lokasi penempatan, pengaturan shift kerja, serta reset kata sandi dengan mudah."}
             </p>
 
             <div className="pt-1 flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={openCreate}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white hover:bg-[#e6f7fa] active:scale-[0.98] text-[#006b7f] text-xs font-extrabold shadow-xs transition"
-              >
-                <Plus className="w-4 h-4" />
-                Tambah Karyawan
-              </button>
+              {!isEksekutif && viewerRole === "ADMIN" && (
+                <button
+                  type="button"
+                  onClick={openCreate}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white hover:bg-[#e6f7fa] active:scale-[0.98] text-[#006b7f] text-xs font-extrabold shadow-xs transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  Tambah Karyawan
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => loadUsers(true)}
@@ -480,7 +501,9 @@ export default function AdminKaryawanPage() {
               Daftar Karyawan Terdaftar
             </h2>
             <p className="text-[11px] text-[#567079]">
-              Klik tombol edit, reset kata sandi, atau hapus pada kolom aksi
+              {isEksekutif
+                ? "Mode hanya lihat — seluruh data akun, penempatan, dan perangkat karyawan"
+                : "Klik tombol edit, reset kata sandi, atau hapus pada kolom aksi"}
             </p>
           </div>
           <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2]">
@@ -505,19 +528,27 @@ export default function AdminKaryawanPage() {
                 </th>
                 <th className="text-left px-4 py-3.5 font-bold">Perangkat HP</th>
                 <th className="text-center px-3 py-3.5 font-bold">Status</th>
-                <th className="text-center px-4 py-3.5 font-bold">Aksi</th>
+                {!isEksekutif && viewerRole === "ADMIN" && (
+                  <th className="text-center px-4 py-3.5 font-bold">Aksi</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#eef6f8]">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="p-10 text-center text-[#567079]">
+                  <td
+                    colSpan={!isEksekutif && viewerRole === "ADMIN" ? 8 : 7}
+                    className="p-10 text-center text-[#567079]"
+                  >
                     Memuat data karyawan...
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-10 text-center text-[#567079]">
+                  <td
+                    colSpan={!isEksekutif && viewerRole === "ADMIN" ? 8 : 7}
+                    className="p-10 text-center text-[#567079]"
+                  >
                     Tidak ada karyawan ditemukan untuk filter yang dipilih.
                   </td>
                 </tr>
@@ -652,50 +683,52 @@ export default function AdminKaryawanPage() {
                         </span>
                       </td>
 
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEdit(u)}
-                            title="Edit data karyawan"
-                            className="p-2 rounded-xl bg-white/85 hover:bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] transition shadow-2xs"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!u.hasBoundDevice && !u.pwaInstalledAt}
-                            onClick={() => {
-                              setResetDeviceTarget(u);
-                              setResetDeviceError(null);
-                            }}
-                            title={
-                              u.hasBoundDevice || u.pwaInstalledAt
-                                ? "Reset ikatan perangkat HP & status PWA"
-                                : "Belum ada perangkat terikat"
-                            }
-                            className="p-2 rounded-xl bg-[#e6f7fa] hover:bg-[#cfeef5] text-[#007c92] border border-[#bfeaf2] transition shadow-2xs disabled:opacity-40 disabled:pointer-events-none"
-                          >
-                            <Smartphone className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openResetModal(u)}
-                            title="Reset Password ke bbpom123"
-                            className="p-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition shadow-2xs"
-                          >
-                            <KeyRound className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openDeleteModal(u)}
-                            title="Hapus karyawan"
-                            className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition shadow-2xs"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
+                      {!isEksekutif && viewerRole === "ADMIN" && (
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEdit(u)}
+                              title="Edit data karyawan"
+                              className="p-2 rounded-xl bg-white/85 hover:bg-[#e6f7fa] text-[#006b7f] border border-[#bfeaf2] transition shadow-2xs"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!u.hasBoundDevice && !u.pwaInstalledAt}
+                              onClick={() => {
+                                setResetDeviceTarget(u);
+                                setResetDeviceError(null);
+                              }}
+                              title={
+                                u.hasBoundDevice || u.pwaInstalledAt
+                                  ? "Reset ikatan perangkat HP & status PWA"
+                                  : "Belum ada perangkat terikat"
+                              }
+                              className="p-2 rounded-xl bg-[#e6f7fa] hover:bg-[#cfeef5] text-[#007c92] border border-[#bfeaf2] transition shadow-2xs disabled:opacity-40 disabled:pointer-events-none"
+                            >
+                              <Smartphone className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openResetModal(u)}
+                              title="Reset Password ke bbpom123"
+                              className="p-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition shadow-2xs"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openDeleteModal(u)}
+                              title="Hapus karyawan"
+                              className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition shadow-2xs"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })

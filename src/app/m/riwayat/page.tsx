@@ -642,7 +642,7 @@ export default function MobileHistoryPage() {
             )}
 
             {selectedRecord.logbook && (
-              <div className="rounded-2xl bg-[#eef8fb] border border-[#bfeaf2] p-3 text-xs space-y-2">
+              <div className="rounded-2xl bg-[#eef8fb] border border-[#bfeaf2] p-3 text-xs space-y-2 min-w-0 overflow-hidden">
                 <div className="flex items-center justify-between gap-2">
                   <strong className="text-[#006b7f]">
                     Logbook Pekerjaan Hari Ini
@@ -651,7 +651,7 @@ export default function MobileHistoryPage() {
                     {selectedRecord.logbook.photos.length} foto
                   </span>
                 </div>
-                <p className="text-[#0f2a33] whitespace-pre-line leading-relaxed">
+                <p className="text-[#0f2a33] whitespace-pre-line break-words [overflow-wrap:anywhere] leading-relaxed">
                   {selectedRecord.logbook.workActivity}
                 </p>
                 {selectedRecord.logbook.photos.length > 0 && (

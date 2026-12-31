@@ -97,6 +97,12 @@ export default function AdminLayout({
   const [adminInfo, setAdminInfo] = useState<AdminHeaderInfo | null>(null);
   const adminMenuRef = useRef<HTMLDivElement>(null);
   const isEksekutif = adminInfo?.role === "EKSEKUTIF";
+  const visibleBeforeMasterMenuItems = isEksekutif
+    ? [
+        ...topMenuItemsBeforeMaster,
+        { href: "/admin/karyawan", label: "Data Karyawan", icon: Users },
+      ]
+    : topMenuItemsBeforeMaster;
   const visibleAfterMasterMenuItems = isEksekutif
     ? topMenuItemsAfterMaster.filter((item) => item.href !== "/admin/laporan")
     : topMenuItemsAfterMaster;
@@ -308,7 +314,7 @@ export default function AdminLayout({
             Navigasi Utama
           </p>
 
-          {topMenuItemsBeforeMaster.map((item) => renderSidebarLink(item))}
+          {visibleBeforeMasterMenuItems.map((item) => renderSidebarLink(item))}
 
           {/* Dropdown Data Master (Khusus Admin) */}
           {!isEksekutif && (
